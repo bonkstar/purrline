@@ -315,6 +315,36 @@ class SchemaFileTest(unittest.TestCase):
         self.assertEqual(named["preset"]["enum"], ["classic", "kitty", "minimal"])
 
 
+class ReadmeReferenceTest(unittest.TestCase):
+    """The README's Config reference: every setting, what it takes, its default and what it does, from the schema source."""
+
+    def setUp(self):
+        from purrline import schema
+        self.schema = schema
+        self.reference = schema.reference()
+
+    def test_the_readme_holds_the_reference_made_from_the_schema_source(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn(self.reference, readme)
+        self.assertEqual(readme, self.schema.with_reference(readme), "run: python3 -m purrline.schema --readme")
+
+    def test_a_setting_shows_what_it_takes_its_default_and_what_it_does(self):
+        for row in (
+            "| `usage.bar.length` | a whole number from 1 to 100 | `6` | Cells in the Bar. |",
+            '| `preset` | one of "classic", "kitty", "minimal" | `"kitty"` |',
+            "| `mascot.frames[].text` | text in quotes |  | The Mascot in this Frame. |",
+            "| `mascot.reactions.<name>.trigger` |",
+            "| `mascot.frames` | a list in [ ] | see [kitty.json](presets/kitty.json) |",
+        ):
+            with self.subTest(row=row):
+                self.assertIn(row, self.reference)
+
+    def test_the_ascii_overlay_is_one_row_not_a_second_copy_of_the_look(self):
+        self.assertIn("| `ascii` |", self.reference)
+        self.assertNotIn("| `ascii.", self.reference)
+
+
 class LogTest(unittest.TestCase):
     def test_the_log_keeps_its_newest_lines_within_its_size_cap(self):
         with tempfile.TemporaryDirectory() as folder:

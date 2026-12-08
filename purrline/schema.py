@@ -1,13 +1,15 @@
 """Every Theme and Config field, described once: its type and what it does.
 
 This one description checks a Config (a bad or unknown value falls back to that field's default, with a
-warning) and documents every field, as the JSON Schema file editors use to autocomplete a Config
-(`python3 -m purrline.schema > config.schema.json`). Defaults are not here: they come from the theme
-files (ADR 0003).
+warning) and documents every field: as the JSON Schema file editors use to autocomplete a Config
+(`python3 -m purrline.schema > config.schema.json`), and as the README's Config reference
+(`python3 -m purrline.schema --readme`). Defaults are not here: they come from the theme files (ADR 0003).
 """
 import json
 import math
+import os
 import re
+import sys
 
 from purrline import color
 from purrline.theme import DEFAULT_PRESET, load_preset, preset_names
@@ -84,6 +86,10 @@ class Field:
 
     def shape(self):
         return {}
+
+    def rows(self, where, default=MISSING):
+        """This field as rows of the README's Config reference: (where, what it takes, default, what it does)."""
+        return [(where, self.kind, default, self.about)]
 
 
 class Text(Field):
@@ -222,6 +228,22 @@ class Object(Field):
             out["required"] = list(self.required)
         return out
 
+    def rows(self, where, default=MISSING):
+        # Its own row only when it says what it is for; its default is given field by field.
+        own = super().rows(where) if self.about else []
+        defaults = default if isinstance(default, dict) else {}
+        return own + [
+            row for key, field in self.fields.items()
+            for row in field.rows("%s.%s" % (where, key) if where else key, defaults.get(key, MISSING))
+        ]
+
+
+class Overlay(Object):
+    """Settings in the shape of the look itself: documented as one row, not as a second copy of the look."""
+
+    def rows(self, where, default=MISSING):
+        return Field.rows(self, where, default)
+
 
 class Named(Field):
     """Settings under names the Config picks, each checked as item. A name set to false is turned off."""
@@ -251,6 +273,9 @@ class Named(Field):
         return {"type": "object", "additionalProperties": {"anyOf": [
             self.item.describe(), {"const": False, "description": "Turns it off."},
         ]}}
+
+    def rows(self, where, default=MISSING):
+        return super().rows(where, default) + self.item.rows(where + ".<name>")
 
 
 class Reaction(Object):
@@ -302,6 +327,9 @@ class List(Field):
         if self.at_least:
             out["minItems"] = self.at_least
         return out
+
+    def rows(self, where, default=MISSING):
+        return super().rows(where, default) + (self.item.rows(where + "[]") if isinstance(self.item, Object) else [])
 
 
 class Thresholds(List):
@@ -482,7 +510,7 @@ _LOOK = {
     }, about="The Context counter: tokens in the context window right now."),
 }
 
-ASCII = Object(_LOOK, about=(
+ASCII = Overlay(_LOOK, about=(
     "ASCII stand-ins for this file's glyphs, in the same shape as the look, laid over it right after it when"
     " Unicode is off (see unicode). What it doesn't name stays."
 ))
@@ -506,13 +534,66 @@ THEME = Object({
 }, about="A purrline Config: any part of a Theme, laid over the Preset it picks.")
 
 
+def _documented():
+    """THEME and its defaults as the docs give them: the Default theme's values, and the Presets shipped."""
+    preset = Choice(tuple(preset_names()), about=THEME.fields["preset"].about)
+    return Object(dict(THEME.fields, preset=preset), about=THEME.about), dict(load_preset(DEFAULT_PRESET), preset=DEFAULT_PRESET)
+
+
 def json_schema():
     """The JSON Schema of a Config, with the Default theme's values as defaults."""
+    theme, defaults = _documented()
     out = {"$schema": "http://json-schema.org/draft-07/schema#", "title": "purrline Config"}
-    out.update(THEME.describe(load_preset(DEFAULT_PRESET)))
-    out["properties"]["preset"].update(enum=preset_names(), default=DEFAULT_PRESET)
+    out.update(theme.describe(defaults))
     return out
 
 
+REFERENCE_START = "<!-- Config reference: made from purrline/schema.py by python3 -m purrline.schema --readme -->"
+REFERENCE_END = "<!-- End of the Config reference -->"
+LONGEST_DEFAULT_SHOWN = 70  # Characters; a longer default is a link to the Default theme's file instead.
+
+
+def _default_cell(default):
+    if default is MISSING:
+        return ""
+    text = json.dumps(default, ensure_ascii=False)
+    return "`%s`" % text if len(text) <= LONGEST_DEFAULT_SHOWN else "see [{0}.json](presets/{0}.json)".format(DEFAULT_PRESET)
+
+
+def _table(rows):
+    lines = ["| Setting | Takes | Default | What it does |", "|---|---|---|---|"]
+    for where, kind, default, about in rows:
+        cells = ("`%s`" % where, kind, _default_cell(default), about)
+        lines.append("| %s |" % " | ".join(cell.replace("|", "\\|") for cell in cells))
+    return "\n".join(lines)
+
+
+def reference():
+    """The README's Config reference, in Markdown: the top-level settings, then one table per group of them."""
+    theme, defaults = _documented()
+    top, groups = [], []
+    for key, field in theme.fields.items():
+        rows = field.rows(key, defaults.get(key, MISSING))
+        if len(rows) == 1:
+            top += rows
+        else:  # A group: what it is for, then its settings.
+            groups.append("### `%s`\n\n%s\n\n%s" % (key, field.about, _table(rows[1:])))
+    return "\n\n".join(["### Top level\n\n" + _table(top)] + groups) + "\n"
+
+
+def with_reference(readme):
+    """The README's text with the Config reference between its markers made anew."""
+    before, rest = readme.split(REFERENCE_START, 1)
+    after = rest.split(REFERENCE_END, 1)[1]
+    return "%s%s\n\n%s\n%s%s" % (before, REFERENCE_START, reference(), REFERENCE_END, after)
+
+
 if __name__ == "__main__":
-    print(json.dumps(json_schema(), indent=2, ensure_ascii=False))
+    if sys.argv[1:] == ["--readme"]:
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md")
+        with open(path, encoding="utf-8") as f:
+            text = with_reference(f.read())
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        print(json.dumps(json_schema(), indent=2, ensure_ascii=False))

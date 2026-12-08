@@ -17,13 +17,12 @@
     },
     "preset": {
       "description": "The Preset under this Config. One field switches the whole look; the Config changes what it names.",
-      "type": "string",
+      "default": "kitty",
       "enum": [
         "classic",
         "kitty",
         "minimal"
-      ],
-      "default": "kitty"
+      ]
     },
     "color": {
       "description": "Draw colours: always, never, or auto (not when NO_COLOR is set or TERM is dumb).",
