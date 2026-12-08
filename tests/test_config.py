@@ -121,6 +121,11 @@ class ValidationTest(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertFallsBack({"usage": {"percent_suffix": bad}}, KITTY, "usage.percent_suffix")
 
+    def test_text_with_half_a_character_falls_back(self):
+        # Half of a character (a lone surrogate): it can't be written out. A whole emoji is fine.
+        self.assertFallsBack({"usage": {"percent_suffix": "%" + chr(0xD800)}}, KITTY, "usage.percent_suffix")
+        self.assertEqual(config.resolve({"usage": {"percent_suffix": "% 🐱"}})[1], [])
+
     def test_a_percentage_with_a_line_break_after_it_is_not_one(self):
         from purrline import schema
 

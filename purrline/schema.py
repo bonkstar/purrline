@@ -99,11 +99,16 @@ class Text(Field):
     # there than draw. Colours come from the colour settings. Written as regex escapes, which JSON Schema's patterns
     # read too, so config.schema.json shows them rather than holding the characters themselves.
     CONTROL = r"\u0000-\u001f\u007f-\u009f"
+    # Half of a character (a lone surrogate, which JSON lets a file write as "\ud800"): it can't be written out.
+    # Not in the JSON Schema's pattern: an editor's regex may read an emoji as two halves, and refuse it.
+    HALF_CHARACTERS = r"\ud800-\udfff"
 
     def problem(self, value):
         problem = super().problem(value)
         if problem is None and re.search("[%s]" % self.CONTROL, value):
             return "%s has a control character (an escape code or a line break), which purrline doesn't draw" % _shown(value)
+        if problem is None and re.search("[%s]" % self.HALF_CHARACTERS, value):
+            return "%s has half of a character, which can't be written out" % _shown(value)
         return problem
 
     def shape(self):
@@ -414,8 +419,8 @@ def _piece(about):
 def _group(which):
     return Object({
         "segments": List(
-            AnyOf(Choice(("mascot", "five_hour", "seven_day", "context")), _CUSTOM_TEXT),
-            about="The Segments on the %s, in order: mascot, five_hour, seven_day, context,"
+            AnyOf(Choice(("mascot", "model", "branch", "five_hour", "seven_day", "cost", "context")), _CUSTOM_TEXT),
+            about="The Segments on the %s, in order: mascot, model, branch, five_hour, seven_day, cost, context,"
             ' or custom text {"text": ..., "color": ...}.' % which,
         ),
         "separator": _piece("Drawn between two Segments"),
@@ -443,9 +448,11 @@ _LOOK = {
         ),
         "fallback_width": Number("Terminal width to assume when it can't be found out.", whole=True, low=1, high=1000),
         "drop_order": List(
-            Choice(("reset_time", "bar", "label", "percentage", "mascot", "five_hour", "seven_day", "context", "text")),
+            Choice(("reset_time", "bar", "label", "percentage", "effort", "mascot", "model", "branch", "five_hour",
+                    "seven_day", "cost", "context", "text")),
             about="What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts"
-            " (reset_time, bar, label, percentage, in both meters), Segments (mascot, five_hour, seven_day, context),"
+            " (reset_time, bar, label, percentage, in both meters), the Model name's effort, Segments (mascot, model,"
+            " branch, five_hour, seven_day, cost, context),"
             " or text (every custom-text Segment). What isn't listed always stays.",
         ),
     }, about="Where the Segments go."),
@@ -519,6 +526,42 @@ _LOOK = {
         }, about="How the count is written, such as 106.6k."),
         "color": _numbered("The count's colour."),
     }, about="The Context counter: tokens in the context window right now."),
+    "cost": Object({
+        "show": Choice(
+            ("auto", "always", "never"),
+            about="When it shows: always, never, or auto (only when neither Usage meter has data, as for API-credits"
+            " users, and the amount is above zero).",
+        ),
+        "prefix": Text("Drawn before the amount, like $."),
+        "decimals": Number("Decimals in the amount.", whole=True, low=0, high=6),
+        "point": Text("The decimal point."),
+        "color": _numbered("The amount's colour."),
+    }, about=(
+        "The Session cost: what this session would cost at API prices, in US dollars, as Claude Code estimates it."
+        " Real money only for API-credits users."
+    )),
+    "model": Object({
+        "show": Choice(("always", "never"), about="When it shows: always, or never."),
+        "parts": List(
+            Choice(("name", "effort")),
+            about="The Parts it shows, in order: name, effort (the Effort level, like high, when Claude Code sends one).",
+        ),
+        "between_parts": Text("Drawn between two Parts."),
+        "name_color": Color("The name's colour."),
+        "effort_color": Color("The Effort level's colour."),
+    }, about="The Model name: the model Claude Code is using, as Claude Code names it, like Opus. Off unless show is always."),
+    "branch": Object({
+        "show": Choice(("always", "never"), about="When it shows: always, or never."),
+        "icon": Text("Drawn before the branch, like ⎇."),
+        "color": Color("Its colour, the icon's too."),
+        "commit_length": Number(
+            "With no branch checked out (a detached HEAD): how many characters of the commit id show. 0 leaves it out.",
+            whole=True, low=0, high=64,
+        ),
+    }, about=(
+        "The Git branch of the folder Claude Code is in, read from the repo's files (git itself never runs)."
+        " Off unless show is always."
+    )),
 }
 
 ASCII = Overlay(_LOOK, about=(

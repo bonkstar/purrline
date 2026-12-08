@@ -54,9 +54,11 @@
           "additionalProperties": false,
           "properties": {
             "segments": {
-              "description": "The Segments on the left, in order: mascot, five_hour, seven_day, context, or custom text {\"text\": ..., \"color\": ...}.",
+              "description": "The Segments on the left, in order: mascot, model, branch, five_hour, seven_day, cost, context, or custom text {\"text\": ..., \"color\": ...}.",
               "default": [
-                "mascot"
+                "mascot",
+                "model",
+                "branch"
               ],
               "type": "array",
               "items": {
@@ -64,8 +66,11 @@
                   {
                     "enum": [
                       "mascot",
+                      "model",
+                      "branch",
                       "five_hour",
                       "seven_day",
+                      "cost",
                       "context"
                     ]
                   },
@@ -195,10 +200,11 @@
           "additionalProperties": false,
           "properties": {
             "segments": {
-              "description": "The Segments on the right, in order: mascot, five_hour, seven_day, context, or custom text {\"text\": ..., \"color\": ...}.",
+              "description": "The Segments on the right, in order: mascot, model, branch, five_hour, seven_day, cost, context, or custom text {\"text\": ..., \"color\": ...}.",
               "default": [
                 "five_hour",
                 "seven_day",
+                "cost",
                 "context"
               ],
               "type": "array",
@@ -207,8 +213,11 @@
                   {
                     "enum": [
                       "mascot",
+                      "model",
+                      "branch",
                       "five_hour",
                       "seven_day",
+                      "cost",
                       "context"
                     ]
                   },
@@ -354,13 +363,17 @@
           "maximum": 1000
         },
         "drop_order": {
-          "description": "What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts (reset_time, bar, label, percentage, in both meters), Segments (mascot, five_hour, seven_day, context), or text (every custom-text Segment). What isn't listed always stays.",
+          "description": "What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts (reset_time, bar, label, percentage, in both meters), the Model name's effort, Segments (mascot, model, branch, five_hour, seven_day, cost, context), or text (every custom-text Segment). What isn't listed always stays.",
           "default": [
             "reset_time",
             "bar",
+            "effort",
+            "branch",
+            "model",
             "mascot",
             "context",
             "label",
+            "cost",
             "percentage"
           ],
           "type": "array",
@@ -370,9 +383,13 @@
               "bar",
               "label",
               "percentage",
+              "effort",
               "mascot",
+              "model",
+              "branch",
               "five_hour",
               "seven_day",
+              "cost",
               "context",
               "text"
             ]
@@ -1285,6 +1302,211 @@
         }
       }
     },
+    "cost": {
+      "description": "The Session cost: what this session would cost at API prices, in US dollars, as Claude Code estimates it. Real money only for API-credits users.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "show": {
+          "description": "When it shows: always, never, or auto (only when neither Usage meter has data, as for API-credits users, and the amount is above zero).",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ]
+        },
+        "prefix": {
+          "description": "Drawn before the amount, like $.",
+          "default": "$",
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+        },
+        "decimals": {
+          "description": "Decimals in the amount.",
+          "default": 2,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "point": {
+          "description": "The decimal point.",
+          "default": ".",
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+        },
+        "color": {
+          "description": "The amount's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+          "default": [
+            {
+              "up_to": 5,
+              "color": 117
+            },
+            {
+              "up_to": 20,
+              "color": "bright_white"
+            },
+            {
+              "color": 218
+            }
+          ],
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                }
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "color"
+                ],
+                "properties": {
+                  "up_to": {
+                    "description": "Up to this number (inclusive).",
+                    "type": "number"
+                  },
+                  "color": {
+                    "description": "The colour.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                      }
+                    ]
+                  }
+                }
+              },
+              "minItems": 1
+            }
+          ]
+        }
+      }
+    },
+    "model": {
+      "description": "The Model name: the model Claude Code is using, as Claude Code names it, like Opus. Off unless show is always.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "show": {
+          "description": "When it shows: always, or never.",
+          "default": "never",
+          "enum": [
+            "always",
+            "never"
+          ]
+        },
+        "parts": {
+          "description": "The Parts it shows, in order: name, effort (the Effort level, like high, when Claude Code sends one).",
+          "default": [
+            "name",
+            "effort"
+          ],
+          "type": "array",
+          "items": {
+            "enum": [
+              "name",
+              "effort"
+            ]
+          }
+        },
+        "between_parts": {
+          "description": "Drawn between two Parts.",
+          "default": " ",
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+        },
+        "name_color": {
+          "description": "The name's colour.",
+          "default": "bright_white",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            {
+              "type": "string",
+              "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+            }
+          ]
+        },
+        "effort_color": {
+          "description": "The Effort level's colour.",
+          "default": 218,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            {
+              "type": "string",
+              "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+            }
+          ]
+        }
+      }
+    },
+    "branch": {
+      "description": "The Git branch of the folder Claude Code is in, read from the repo's files (git itself never runs). Off unless show is always.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "show": {
+          "description": "When it shows: always, or never.",
+          "default": "never",
+          "enum": [
+            "always",
+            "never"
+          ]
+        },
+        "icon": {
+          "description": "Drawn before the branch, like ⎇.",
+          "default": "⎇ ",
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+        },
+        "color": {
+          "description": "Its colour, the icon's too.",
+          "default": 117,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            {
+              "type": "string",
+              "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+            }
+          ]
+        },
+        "commit_length": {
+          "description": "With no branch checked out (a detached HEAD): how many characters of the commit id show. 0 leaves it out.",
+          "default": 7,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        }
+      }
+    },
     "ascii": {
       "description": "ASCII stand-ins for this file's glyphs, in the same shape as the look, laid over it right after it when Unicode is off (see unicode). What it doesn't name stays.",
       "type": "object",
@@ -1301,15 +1523,18 @@
               "additionalProperties": false,
               "properties": {
                 "segments": {
-                  "description": "The Segments on the left, in order: mascot, five_hour, seven_day, context, or custom text {\"text\": ..., \"color\": ...}.",
+                  "description": "The Segments on the left, in order: mascot, model, branch, five_hour, seven_day, cost, context, or custom text {\"text\": ..., \"color\": ...}.",
                   "type": "array",
                   "items": {
                     "anyOf": [
                       {
                         "enum": [
                           "mascot",
+                          "model",
+                          "branch",
                           "five_hour",
                           "seven_day",
+                          "cost",
                           "context"
                         ]
                       },
@@ -1439,15 +1664,18 @@
               "additionalProperties": false,
               "properties": {
                 "segments": {
-                  "description": "The Segments on the right, in order: mascot, five_hour, seven_day, context, or custom text {\"text\": ..., \"color\": ...}.",
+                  "description": "The Segments on the right, in order: mascot, model, branch, five_hour, seven_day, cost, context, or custom text {\"text\": ..., \"color\": ...}.",
                   "type": "array",
                   "items": {
                     "anyOf": [
                       {
                         "enum": [
                           "mascot",
+                          "model",
+                          "branch",
                           "five_hour",
                           "seven_day",
+                          "cost",
                           "context"
                         ]
                       },
@@ -1590,7 +1818,7 @@
               "maximum": 1000
             },
             "drop_order": {
-              "description": "What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts (reset_time, bar, label, percentage, in both meters), Segments (mascot, five_hour, seven_day, context), or text (every custom-text Segment). What isn't listed always stays.",
+              "description": "What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts (reset_time, bar, label, percentage, in both meters), the Model name's effort, Segments (mascot, model, branch, five_hour, seven_day, cost, context), or text (every custom-text Segment). What isn't listed always stays.",
               "type": "array",
               "items": {
                 "enum": [
@@ -1598,9 +1826,13 @@
                   "bar",
                   "label",
                   "percentage",
+                  "effort",
                   "mascot",
+                  "model",
+                  "branch",
                   "five_hour",
                   "seven_day",
+                  "cost",
                   "context",
                   "text"
                 ]
@@ -2456,6 +2688,183 @@
                   "minItems": 1
                 }
               ]
+            }
+          }
+        },
+        "cost": {
+          "description": "The Session cost: what this session would cost at API prices, in US dollars, as Claude Code estimates it. Real money only for API-credits users.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "show": {
+              "description": "When it shows: always, never, or auto (only when neither Usage meter has data, as for API-credits users, and the amount is above zero).",
+              "enum": [
+                "auto",
+                "always",
+                "never"
+              ]
+            },
+            "prefix": {
+              "description": "Drawn before the amount, like $.",
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+            },
+            "decimals": {
+              "description": "Decimals in the amount.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "point": {
+              "description": "The decimal point.",
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+            },
+            "color": {
+              "description": "The amount's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "color"
+                    ],
+                    "properties": {
+                      "up_to": {
+                        "description": "Up to this number (inclusive).",
+                        "type": "number"
+                      },
+                      "color": {
+                        "description": "The colour.",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "minItems": 1
+                }
+              ]
+            }
+          }
+        },
+        "model": {
+          "description": "The Model name: the model Claude Code is using, as Claude Code names it, like Opus. Off unless show is always.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "show": {
+              "description": "When it shows: always, or never.",
+              "enum": [
+                "always",
+                "never"
+              ]
+            },
+            "parts": {
+              "description": "The Parts it shows, in order: name, effort (the Effort level, like high, when Claude Code sends one).",
+              "type": "array",
+              "items": {
+                "enum": [
+                  "name",
+                  "effort"
+                ]
+              }
+            },
+            "between_parts": {
+              "description": "Drawn between two Parts.",
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+            },
+            "name_color": {
+              "description": "The name's colour.",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                }
+              ]
+            },
+            "effort_color": {
+              "description": "The Effort level's colour.",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                }
+              ]
+            }
+          }
+        },
+        "branch": {
+          "description": "The Git branch of the folder Claude Code is in, read from the repo's files (git itself never runs). Off unless show is always.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "show": {
+              "description": "When it shows: always, or never.",
+              "enum": [
+                "always",
+                "never"
+              ]
+            },
+            "icon": {
+              "description": "Drawn before the branch, like ⎇.",
+              "default": "git:",
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+            },
+            "color": {
+              "description": "Its colour, the icon's too.",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                }
+              ]
+            },
+            "commit_length": {
+              "description": "With no branch checked out (a detached HEAD): how many characters of the commit id show. 0 leaves it out.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
             }
           }
         }

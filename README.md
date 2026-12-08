@@ -13,6 +13,20 @@ An animated text cat and your usage meters, in Claude Code's status line. Every 
 - **The Mascot**, on the left: a cat that hums, blinks and dozes, one Frame a second.
 - **Usage meters**, on the right: how much of your 5-hour and 7-day limits is used, as a Bar, a percentage and the Reset time. Claude Code sends these only to Pro, Max and Ultra subscribers (or behind a gateway with spend limits), after the first reply; until then they stay off.
 - **The Context counter**: tokens in the context window right now. It turns pink past 200k.
+- **The Session cost**: what this session would cost at API prices, like `$1.23`, as Claude Code estimates it. By itself it shows only when neither Usage meter has data, as for API-credits users, and once it is above $0.00, so a subscriber's line stays as it is. Put `"cost": {"show": "always"}` (or `"never"`) in your Config to choose yourself. It turns white past $5 and pink past $20.
+- **The Model name and the Git branch**, off unless you turn them on: the model Claude Code is using, with its Effort level when it has one (`Opus high`), and the git branch of the folder you're in (`⎇ main`). They sit after the cat:
+
+  ```
+  (=^･ω･^=) ♪ │ Opus high │ ⎇ main        5h ◆◆◆◇◇◇ 42% ↻ 4:30 PM │ 7d ◆◇◇◇◇◇ 18% ↻ Thu 11:20 PM │ 87.3k
+  ```
+
+  To turn them on, put this in your Config (either line works alone):
+
+  ```json
+  { "model": { "show": "always" }, "branch": { "show": "always" } }
+  ```
+
+  The branch is read from the repo's files; git itself never runs. With no branch checked out, it shows the start of the commit id.
 - **Reactions**: the cat's face follows what happens.
 
   | Reaction | Face | Shows while |
@@ -25,7 +39,7 @@ An animated text cat and your usage meters, in Claude Code's status line. Every 
   When several are on, the one higher in the table shows, so sweaty and nervous show while Claude works.
 - **Narrow terminals**: Parts of the line go in a set order, the Drop order (Reset times first, percentages last), so it never wraps.
 - **Plain mode**: no colour when `NO_COLOR` is set, plain ASCII when the locale isn't UTF-8.
-- **It never breaks your prompt**: if anything goes wrong, the line shows only the percentages, and says why in a log.
+- **It never breaks your prompt**: if anything goes wrong, the line shows only the percentages (without them, the Session cost), and says why in a log.
 
 It needs Python 3 (nothing else to install). Linux and macOS are tested; Windows may work. On macOS, `python3` must be a real Python (from Apple's Command Line Tools, `xcode-select --install`, or from Homebrew or python.org): the stand-in a fresh Mac has only offers to install them.
 
@@ -79,7 +93,8 @@ draws the line with made-up numbers (never your real usage), with your Config. W
 | `--config FILE` | uses that Config instead of yours |
 | `--reaction NAME` | shows that Reaction, whatever the numbers |
 | `--frames` | one line per Frame of the Mascot |
-| `--five PCT`, `--week PCT`, `--tokens N` | the made-up numbers (`off` leaves that Segment out) |
+| `--five PCT`, `--week PCT`, `--tokens N`, `--cost USD` | the made-up numbers (`off` leaves that Segment out); the cost shows by itself only with `--five off --week off` |
+| `--model NAME`, `--effort LEVEL`, `--branch NAME` | the made-up Model name, Effort level and Git branch (`off` leaves one out); they show only when your Config turns them on |
 | `--columns N` | the terminal width |
 
 ## Theming
@@ -106,6 +121,7 @@ A few things to know:
 
 - **Colours**: the 16 terminal colour names (`"red"`, `"bright_white"`, …), hex like `"#ff8800"` (drawn as the nearest of 256 colours unless the terminal says it has more), or a 256-colour code like `218`; any of them with `bold`, `dim` or `italic`, as in `"bold red"`. Colours tied to a number (usage, the Context counter) can be a list that follows it: `[{"up_to": 50, "color": "green"}, {"color": "red"}]`.
 - **The Mascot** is any text. Its Idle loop is `mascot.frames`; each Frame can have an Extra (a symbol beside it, like `♪`) and its own duration in seconds. Claude Code redraws once a second, so a Frame lasts at least that.
+- **Lists** replace the whole list below them. A Config with its own `layout.right.segments` or `layout.drop_order` shows no Session cost until it names `"cost"` there too; one with its own `layout.left.segments` shows no Model name or Git branch until it names `"model"` and `"branch"`.
 - **Reactions** are named: change one setting of one (`"mascot": {"reactions": {"sleepy": {"delay": 30}}}`), add your own under a new name, or turn one off with `false`.
 - **Plain mode**: `"color"` and `"unicode"` take `"auto"`, `"always"` or `"never"`. `auto` leaves colour out when `NO_COLOR` is set; if you set `NO_COLOR` for other programs but want purrline's colours, use `"color": "always"`. With Unicode off, each Theme's `ascii` overlay swaps its glyphs for plain ones.
 
@@ -155,15 +171,15 @@ Where the Segments go.
 | Setting | Takes | Default | What it does |
 |---|---|---|---|
 | `layout.left` | a set of settings in { } |  | The left Group. |
-| `layout.left.segments` | a list in [ ] | `["mascot"]` | The Segments on the left, in order: mascot, five_hour, seven_day, context, or custom text {"text": ..., "color": ...}. |
+| `layout.left.segments` | a list in [ ] | `["mascot", "model", "branch"]` | The Segments on the left, in order: mascot, model, branch, five_hour, seven_day, cost, context, or custom text {"text": ..., "color": ...}. |
 | `layout.left.separator` | text in quotes or a set of settings in { } or a list in [ ] | `[" ", {"text": "│", "color": "bright_white"}, " "]` | Drawn between two Segments: text, {"text", "color"}, or a list of those. |
 | `layout.right` | a set of settings in { } |  | The right Group. |
-| `layout.right.segments` | a list in [ ] | `["five_hour", "seven_day", "context"]` | The Segments on the right, in order: mascot, five_hour, seven_day, context, or custom text {"text": ..., "color": ...}. |
+| `layout.right.segments` | a list in [ ] | `["five_hour", "seven_day", "cost", "context"]` | The Segments on the right, in order: mascot, model, branch, five_hour, seven_day, cost, context, or custom text {"text": ..., "color": ...}. |
 | `layout.right.separator` | text in quotes or a set of settings in { } or a list in [ ] | `[" ", {"text": "│", "color": "bright_white"}, " "]` | Drawn between two Segments: text, {"text", "color"}, or a list of those. |
 | `layout.min_gap` | a whole number from 0 to 1000 | `2` | Fewest spaces between the left and right Groups. |
 | `layout.margin` | a whole number from 0 to 1000 | `12` | Columns kept free after the right Group, at the terminal's right edge. |
 | `layout.fallback_width` | a whole number from 1 to 1000 | `80` | Terminal width to assume when it can't be found out. |
-| `layout.drop_order` | a list in [ ] | `["reset_time", "bar", "mascot", "context", "label", "percentage"]` | What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts (reset_time, bar, label, percentage, in both meters), Segments (mascot, five_hour, seven_day, context), or text (every custom-text Segment). What isn't listed always stays. |
+| `layout.drop_order` | a list in [ ] | see [kitty.json](presets/kitty.json) | What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts (reset_time, bar, label, percentage, in both meters), the Model name's effort, Segments (mascot, model, branch, five_hour, seven_day, cost, context), or text (every custom-text Segment). What isn't listed always stays. |
 
 ### `mascot`
 
@@ -235,6 +251,41 @@ The Context counter: tokens in the context window right now.
 | `context.number.point` | text in quotes | `"."` | The decimal point. |
 | `context.number.suffix` | text in quotes | `"k"` | Drawn after a shortened count, like k. |
 | `context.color` | a colour or a list in [ ] | see [kitty.json](presets/kitty.json) | The count's colour. One colour, or a list [{"up_to": n, "color": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out. |
+
+### `cost`
+
+The Session cost: what this session would cost at API prices, in US dollars, as Claude Code estimates it. Real money only for API-credits users.
+
+| Setting | Takes | Default | What it does |
+|---|---|---|---|
+| `cost.show` | one of "auto", "always", "never" | `"auto"` | When it shows: always, never, or auto (only when neither Usage meter has data, as for API-credits users, and the amount is above zero). |
+| `cost.prefix` | text in quotes | `"$"` | Drawn before the amount, like $. |
+| `cost.decimals` | a whole number from 0 to 6 | `2` | Decimals in the amount. |
+| `cost.point` | text in quotes | `"."` | The decimal point. |
+| `cost.color` | a colour or a list in [ ] | see [kitty.json](presets/kitty.json) | The amount's colour. One colour, or a list [{"up_to": n, "color": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out. |
+
+### `model`
+
+The Model name: the model Claude Code is using, as Claude Code names it, like Opus. Off unless show is always.
+
+| Setting | Takes | Default | What it does |
+|---|---|---|---|
+| `model.show` | one of "always", "never" | `"never"` | When it shows: always, or never. |
+| `model.parts` | a list in [ ] | `["name", "effort"]` | The Parts it shows, in order: name, effort (the Effort level, like high, when Claude Code sends one). |
+| `model.between_parts` | text in quotes | `" "` | Drawn between two Parts. |
+| `model.name_color` | a colour | `"bright_white"` | The name's colour. |
+| `model.effort_color` | a colour | `218` | The Effort level's colour. |
+
+### `branch`
+
+The Git branch of the folder Claude Code is in, read from the repo's files (git itself never runs). Off unless show is always.
+
+| Setting | Takes | Default | What it does |
+|---|---|---|---|
+| `branch.show` | one of "always", "never" | `"never"` | When it shows: always, or never. |
+| `branch.icon` | text in quotes | `"⎇ "` | Drawn before the branch, like ⎇. |
+| `branch.color` | a colour | `117` | Its colour, the icon's too. |
+| `branch.commit_length` | a whole number from 0 to 64 | `7` | With no branch checked out (a detached HEAD): how many characters of the commit id show. 0 leaves it out. |
 
 <!-- End of the Config reference -->
 

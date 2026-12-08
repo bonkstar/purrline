@@ -8,22 +8,27 @@ import time
 
 from purrline.clock import now
 from purrline.color import Painter
-from purrline.render import frame_clocks, mascot_look, reaction_look, render
+from purrline.render import as_number, frame_clocks, mascot_look, reaction_look, render
 from purrline.terminal import shows_color, truecolor, width
-from purrline import config, state
+from purrline import config, git, state
 from purrline.theme import preset_names, read_json, UNREADABLE
 
 # Made-up numbers for preview; it never shows real usage.
 SAMPLE_USED = {"five_hour": 42, "seven_day": 18}
 SAMPLE_RESETS_IN = {"five_hour": 2 * 3600 + 15 * 60, "seven_day": 3 * 86400 + 4 * 3600}
 SAMPLE_TOKENS = 87300
+SAMPLE_COST_USD = 1.23
+SAMPLE_MODEL = "Opus"
+SAMPLE_EFFORT = "high"
+SAMPLE_BRANCH = "main"
 
 # The Minimal line, drawn when something breaks: the Default theme showing only the usage percentages, in Plain
-# mode. No glyphs here: they come from the Default theme and its ASCII overlay (ADR 0003).
+# mode; without them (an API-credits user), the Session cost, as the Default theme's auto shows it. No glyphs here:
+# they come from the Default theme and its ASCII overlay (ADR 0003).
 MINIMAL = {
     "color": "never",
     "unicode": "never",
-    "layout": {"left": {"segments": []}, "right": {"segments": ["five_hour", "seven_day"]}},
+    "layout": {"left": {"segments": []}, "right": {"segments": ["five_hour", "seven_day", "cost"]}},
     "usage": {"parts": ["percentage"]},
 }
 
@@ -38,6 +43,10 @@ def amount(text):
     if not math.isfinite(number):
         raise argparse.ArgumentTypeError("%r is not a number (give a number, or off to leave it out)" % text)
     return number
+
+
+def text_or_off(text):
+    return None if text == "off" else text
 
 
 def columns(text):
@@ -56,6 +65,15 @@ def _parse_preview(argv):
     parser.add_argument("--week", type=amount, default=SAMPLE_USED["seven_day"], metavar="PCT",
                         help="7-day usage, 0-100")
     parser.add_argument("--tokens", type=amount, default=SAMPLE_TOKENS, metavar="N", help="tokens in context")
+    parser.add_argument("--cost", type=amount, default=SAMPLE_COST_USD, metavar="USD",
+                        help="Session cost in dollars; it shows by itself only with --five off --week off, "
+                             "unless your Config's cost.show is always")
+    parser.add_argument("--model", type=text_or_off, default=SAMPLE_MODEL, metavar="NAME",
+                        help="the Model name; it shows only when your Config's model.show is always")
+    parser.add_argument("--effort", type=text_or_off, default=SAMPLE_EFFORT, metavar="LEVEL",
+                        help="the Effort level beside the Model name (low, medium, high, xhigh or max)")
+    parser.add_argument("--branch", type=text_or_off, default=SAMPLE_BRANCH, metavar="NAME",
+                        help="the Git branch; it shows only when your Config's branch.show is always")
     parser.add_argument("--columns", type=columns, metavar="N", help="terminal width (default: this terminal's)")
     parser.add_argument("--frames", action="store_true", help="one line per Frame of the Mascot's look (the Idle loop, or the Reaction shown)")
     parser.add_argument("--config", metavar="FILE", help="draw with this Config instead of your own")
@@ -81,10 +99,17 @@ def _sample(args, current):
         if pct is not None
     }
     context = {} if args.tokens is None else {"total_input_tokens": int(args.tokens)}
-    return {"rate_limits": limits, "context_window": context}
+    sample = {"rate_limits": limits, "context_window": context}
+    if args.cost is not None:
+        sample["cost"] = {"total_cost_usd": args.cost}
+    if args.model is not None:
+        sample["model"] = {"display_name": args.model}
+    if args.effort is not None:
+        sample["effort"] = {"level": args.effort}
+    return sample
 
 
-def _draw(data, current, theme, columns=None, every_frame=False, recorded=None):
+def _draw(data, current, theme, columns=None, every_frame=False, recorded=None, head=None):
     columns = columns or width(theme["layout"]["fallback_width"])
     clocks = [current]
     if every_frame:
@@ -93,7 +118,7 @@ def _draw(data, current, theme, columns=None, every_frame=False, recorded=None):
         look, _ = mascot_look(theme["mascot"], data, {}, current)
         clocks = frame_clocks(look, current)
     ink = Painter(truecolor(os.environ), shows_color(theme["color"], os.environ))
-    return [render(data, theme, clock, columns, ink, recorded) for clock in clocks]
+    return [render(data, theme, clock, columns, ink, recorded, head) for clock in clocks]
 
 
 def _showing_reaction(theme, name, parser):
@@ -113,18 +138,27 @@ def preview(argv):
         theme, warnings = config.resolve(args.given_config, os.environ, forced_preset=args.preset)
     if args.reaction is not None:
         theme = _showing_reaction(theme, args.reaction, parser)
-    return _draw(_sample(args, current), current, theme, args.columns, args.frames), warnings
+    # A made-up HEAD, as the folder preview runs in is not Claude Code's.
+    head = None if args.branch is None else {"branch": args.branch}
+    return _draw(_sample(args, current), current, theme, args.columns, args.frames, head=head), warnings
 
 
-def _readable_usage(data):
-    """Only the usage percentages that are numbers, whatever else came in."""
-    limits = data.get("rate_limits") if isinstance(data, dict) else None
+def _readable_number(holder, key):
+    """holder[key] when holder is an object and that reads as a number as on the normal line, else None."""
+    return as_number(holder.get(key)) if isinstance(holder, dict) else None
+
+
+def _minimal_data(data):
+    """Only what the Minimal line shows, where it is a number: the usage percentages and the Session cost."""
+    data = data if isinstance(data, dict) else {}
+    limits = data.get("rate_limits")
     used = {}
-    for window, limit in limits.items() if isinstance(limits, dict) else ():
-        percentage = limit.get("used_percentage") if isinstance(limit, dict) else None
-        if isinstance(percentage, (int, float)) and not isinstance(percentage, bool) and math.isfinite(percentage):
+    for window in limits if isinstance(limits, dict) else ():
+        percentage = _readable_number(limits[window], "used_percentage")
+        if percentage is not None:
             used[window] = {"used_percentage": percentage}
-    return {"rate_limits": used}
+    usd = _readable_number(data.get("cost"), "total_cost_usd")
+    return {"rate_limits": used, "cost": {} if usd is None else {"total_cost_usd": usd}}
 
 
 def status_line():
@@ -139,13 +173,16 @@ def status_line():
         data = json.loads(sys.stdin.buffer.read() or b"{}")
         current = now()
         theme, warnings = config.load(os.environ)
-        lines = _draw(data, current, theme, recorded=state.read(os.environ, data.get("session_id")))
+        recorded = state.read(os.environ, data.get("session_id"))
+        # Read only when shown: the Git branch is off by default.
+        head = git.head(data) if theme["branch"]["show"] == "always" else None
+        lines = _draw(data, current, theme, recorded=recorded, head=head)
     except Exception:
         import traceback  # Only here: loading it takes half of a normal run's time.
 
         warnings = warnings + ["the line broke, so the Minimal line shows instead:\n" + traceback.format_exc().rstrip()]
         try:
-            lines = _draw(_readable_usage(data), current, config.resolve(MINIMAL)[0])
+            lines = _draw(_minimal_data(data), current, config.resolve(MINIMAL)[0])
         except Exception:
             import traceback
 

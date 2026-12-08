@@ -1,9 +1,15 @@
 """Status line data + Theme -> the printed line."""
 import math
+import re
 
 from purrline.clock import format_time
 from purrline.color import pick
+from purrline.schema import Text
 from purrline.terminal import visible_width
+
+# Not drawn from Claude Code's data: control characters, half characters (surrogates, which can't be written
+# out), and the marks that turn the direction of the text after them.
+_NOT_DRAWN = re.compile("[%s]" % (Text.CONTROL + Text.HALF_CHARACTERS + r"\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069"))
 
 
 def _frame_starts(theme):
@@ -38,8 +44,13 @@ def shown_percentage(used):
     return int("%.0f" % used)
 
 
-def _number(value):
-    """A number from Claude Code's data (one sent as text counts), or None: what isn't one is treated as missing."""
+def as_number(value):
+    """A number from Claude Code's data (one sent as text counts), or None: what isn't one is treated as missing.
+
+    true and false aren't numbers, though Python reads them as 1 and 0.
+    """
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value)
     except (TypeError, ValueError, OverflowError):
@@ -49,7 +60,7 @@ def _number(value):
 
 def _at_or_above(value, threshold):
     """A count at or above the threshold; no number isn't."""
-    number = _number(value)
+    number = as_number(value)
     return number is not None and number >= threshold
 
 
@@ -68,7 +79,7 @@ def _trigger_since(reaction, data, state, now):
         on = _at_or_above(context.get("used_percentage" if percentage else "total_input_tokens"), threshold)
         return 0 if on else None
     if trigger == "high_usage":
-        used = _number(((data.get("rate_limits") or {}).get(reaction["window"]) or {}).get("used_percentage"))
+        used = as_number(((data.get("rate_limits") or {}).get(reaction["window"]) or {}).get("used_percentage"))
         return 0 if used is not None and shown_percentage(used) >= threshold else None
     if trigger == "error":
         happened = state.get("error")
@@ -118,10 +129,10 @@ def frame_clocks(theme, now):
 
 def usage_meter(theme, window, limits, ink, hidden):
     """A Usage meter for one rate-limit window, without the hidden Parts, or None when it has nothing to show."""
-    used = _number((limits.get(window) or {}).get("used_percentage"))
+    used = as_number((limits.get(window) or {}).get("used_percentage"))
     if used is None:
         return None
-    resets_at = _number(limits[window].get("resets_at"))
+    resets_at = as_number(limits[window].get("resets_at"))
     labels = theme["windows"][window]
     pct = shown_percentage(used)  # Threshold colours follow the shown number.
     bar = theme["bar"]
@@ -137,6 +148,11 @@ def usage_meter(theme, window, limits, ink, hidden):
     if resets_at is not None:
         reset_time = format_time(labels["reset_format"], int(resets_at))
         parts["reset_time"] = painted(theme["reset_icon"] + reset_time, "reset_color")
+    return joined_parts(theme, parts, hidden)
+
+
+def joined_parts(theme, parts, hidden):
+    """A Segment's Parts that have something to show, in the Theme's order, without the hidden ones, or None."""
     shown = [parts[name] for name in theme["parts"] if name in parts and name not in hidden]
     return theme["between_parts"].join(shown) if shown else None
 
@@ -173,14 +189,78 @@ def format_count(number_format, n):
 
 def context_counter(theme, context_window, ink):
     """Tokens in the context window right now, or None when Claude Code sent no count."""
-    tokens = _number(context_window.get("total_input_tokens"))
+    tokens = as_number(context_window.get("total_input_tokens"))
     if tokens is None:
         return None
     tokens = int(tokens)
     return ink.paint([(format_count(theme["number"], tokens), pick(theme["color"], tokens))])
 
 
-def segment(name, data, theme, now, ink, state, hidden):
+def _has_usage(data):
+    """Whether either Usage meter has a number to show: Claude Code sends them only to subscribers."""
+    limits = data.get("rate_limits") or {}
+    return any(as_number((limits.get(window) or {}).get("used_percentage")) is not None for window in ("five_hour", "seven_day"))
+
+
+def session_cost(theme, data, ink):
+    """What the session would cost at API prices, or None: not shown now (theme["show"]), or no amount from zero up.
+
+    auto shows it only when neither Usage meter has data, as for an API-credits user, and from one shown cent on:
+    a subscriber has no rate_limits before the first reply either, when the cost is still nothing.
+    """
+    if theme["show"] == "never":
+        return None
+    cost = data.get("cost")
+    usd = as_number(cost.get("total_cost_usd")) if isinstance(cost, dict) else None
+    if usd is None or usd < 0:
+        return None
+    shown = "%.*f" % (theme["decimals"], abs(usd))  # abs: -0.0 would show as -0.00.
+    if theme["show"] == "auto" and (float(shown) == 0 or _has_usage(data)):
+        return None
+    whole, _, fraction = shown.partition(".")
+    text = theme["prefix"] + whole + (theme["point"] + fraction if fraction else "")
+    return ink.paint([(text, pick(theme["color"], float(shown)))])  # Threshold colours follow the shown amount.
+
+
+def drawable(text):
+    """Text from Claude Code's data, or from a folder, that can be drawn as it is, else None.
+
+    Not text, blank, or with a character that isn't drawn (_NOT_DRAWN): an escape code or a line break would reach
+    the terminal.
+    """
+    if not isinstance(text, str) or not text.strip() or _NOT_DRAWN.search(text):
+        return None
+    return text
+
+
+def model_name(theme, data, ink, hidden):
+    """The model Claude Code is using, by its display name, with its effort level beside it when Claude Code sends one.
+
+    None: off, or no name to draw (an effort level alone says nothing). No effort level (the model has no effort
+    setting): the name alone.
+    """
+    if theme["show"] != "always":
+        return None
+    model, effort = data.get("model"), data.get("effort")
+    name = drawable(model.get("display_name")) if isinstance(model, dict) else None
+    if name is None:
+        return None
+    parts = {"name": ink.paint([(name, theme["name_color"])])}
+    level = drawable(effort.get("level")) if isinstance(effort, dict) else None
+    if level is not None:
+        parts["effort"] = ink.paint([(level, theme["effort_color"])])
+    return joined_parts(theme, parts, hidden)
+
+
+def git_branch(theme, head, ink):
+    """The git branch Claude Code's folder is on, or on a detached HEAD the start of the commit id; None: off, or none."""
+    if theme["show"] != "always" or head is None:
+        return None
+    name = drawable(head["branch"] if "branch" in head else head["commit"][:theme["commit_length"]])
+    return None if name is None else ink.paint([(theme["icon"] + name, theme["color"])])
+
+
+def segment(name, data, theme, now, ink, state, hidden, head):
     """One Segment by its layout name (or, for custom text, its Theme text), or None when it has nothing to show.
 
     hidden: the Segments and Parts the Drop order has taken away; "text" stands for every custom-text Segment.
@@ -192,29 +272,36 @@ def segment(name, data, theme, now, ink, state, hidden):
     if name == "mascot":
         look, since = mascot_look(theme["mascot"], data, state, now)
         return mascot(look, now - since, ink)
+    if name == "cost":
+        return session_cost(theme["cost"], data, ink)
+    if name == "model":
+        return model_name(theme["model"], data, ink, hidden)
+    if name == "branch":
+        return git_branch(theme["branch"], head, ink)
     if name == "context":
         return context_counter(theme["context"], data.get("context_window") or {}, ink)
     return usage_meter(theme["usage"], name, data.get("rate_limits") or {}, ink, hidden)
 
 
-def group(layout, data, theme, now, ink, state, hidden):
+def group(layout, data, theme, now, ink, state, hidden, head):
     """A Group's Segments that have something to show, with its Separator between them."""
-    shown = [segment(name, data, theme, now, ink, state, hidden) for name in layout["segments"]]
+    shown = [segment(name, data, theme, now, ink, state, hidden, head) for name in layout["segments"]]
     return ink.text(layout["separator"]).join(s for s in shown if s is not None)
 
 
-def render(data, theme, now, columns, ink, state=None):
+def render(data, theme, now, columns, ink, state=None, head=None):
     """The left group, padding, then the right group ending margin columns before the terminal's edge.
 
     When they don't fit, the Drop order's Parts and Segments go, one at a time, until they do (or none is left).
     state: what the hooks recorded for this session (see purrline.state), for the Mascot's Reactions.
+    head: the git HEAD of Claude Code's folder (see purrline.git), for the Git branch.
     """
     layout = theme["layout"]
     state, hidden = state or {}, set()
     # Each name once: a name listed again has nothing left to take away, only a redraw to cost.
     for next_to_drop in list(dict.fromkeys(layout["drop_order"])) + [None]:
-        left = group(layout["left"], data, theme, now, ink, state, hidden)
-        right = group(layout["right"], data, theme, now, ink, state, hidden)
+        left = group(layout["left"], data, theme, now, ink, state, hidden, head)
+        right = group(layout["right"], data, theme, now, ink, state, hidden, head)
         padding = columns - layout["margin"] - visible_width(left) - visible_width(right)
         if padding >= layout["min_gap"] or next_to_drop is None:
             break

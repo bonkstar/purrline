@@ -31,7 +31,7 @@ The part of a Theme that swaps its glyphs for ASCII ones when Unicode is off. Ea
 _Avoid_: ASCII theme, fallback glyphs
 
 **Minimal line**:
-What purrline shows when something breaks: only the usage percentages, in Plain mode.
+What purrline shows when something breaks: only the usage percentages (without them, the Session cost), in Plain mode.
 _Avoid_: emergency line, crash line
 
 ### Line
@@ -41,11 +41,11 @@ The single row Claude Code shows under the prompt, which purrline fills.
 _Avoid_: status bar, footer
 
 **Segment**:
-One block of the Status line: the Mascot, a Usage meter, the Context counter, or custom text.
+One block of the Status line: the Mascot, a Usage meter, the Context counter, the Session cost, the Model name, the Git branch, or custom text.
 _Avoid_: widget, module, component, element
 
 **Part**:
-A piece of a Segment that can be hidden on its own, such as a Usage meter's label, Bar, percentage or Reset time.
+A piece of a Segment that can be hidden on its own, such as a Usage meter's label, Bar, percentage or Reset time, or the Model name's Effort level.
 _Avoid_: sub-segment, field
 
 **Separator**:
@@ -71,6 +71,22 @@ _Avoid_: refresh time, renewal
 **Context counter**:
 A Segment showing how many tokens are in the current context window right now.
 _Avoid_: token counter (sounds like a running total)
+
+**Session cost**:
+A Segment showing the estimated dollars this session would cost at API prices.
+_Avoid_: spend, bill, price
+
+**Model name**:
+A Segment showing the model Claude Code is using, as Claude Code names it (like Opus). Its Parts: the name, and the Effort level. Off unless the Config turns it on.
+_Avoid_: model ID (that is the long technical name, like claude-opus-5-5)
+
+**Effort level**:
+How hard the model is set to think (low, medium, high, xhigh or max), shown beside the Model name when Claude Code sends one.
+_Avoid_: thinking level, reasoning
+
+**Git branch**:
+A Segment showing the git branch of the folder Claude Code is in, read from the repo's files; with no branch checked out, the start of the commit id. Off unless the Config turns it on.
+_Avoid_: repo, ref
 
 **Drop order**:
 The order in which Segments and Parts disappear when the terminal is too narrow.

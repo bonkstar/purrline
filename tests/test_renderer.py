@@ -24,6 +24,7 @@ RESET = "\033[0m"
 NOW = 1796016000
 FIVE_RESET = 1796028000  # Mon 8:40 AM UTC
 WEEK_RESET = 1796396700  # Fri 3:05 PM UTC
+HALF = chr(0xD800)  # Half of a character (a lone surrogate, "\ud800" in JSON): it can't be written out as UTF-8.
 
 
 def config_file(config):
@@ -434,6 +435,264 @@ class ContextCounterConfigTest(unittest.TestCase):
                     self.assertEqual(self.counter(tokens, {"number": number, "color": ""}), text)
 
 
+def with_cost(usd, data=None):
+    """Status line data with this Session cost (dollars at API prices) added."""
+    return dict(data or {}, cost={"total_cost_usd": usd})
+
+
+COST_ALWAYS = {"cost": {"show": "always"}}
+
+
+class SessionCostTest(unittest.TestCase):
+    """What the session would cost at API prices, in dollars, as Claude Code estimates it."""
+
+    def shown(self, usd, config=COST_ALWAYS, data=None):
+        return right_group(visible(render(with_cost(usd, data), config=config)))
+
+    def test_shows_the_dollars_with_two_decimals(self):
+        for usd, shown in {1.2345: "$1.23", 0: "$0.00", 0.996: "$1.00", 12: "$12.00", "1.5": "$1.50"}.items():
+            with self.subTest(usd=usd):
+                self.assertEqual(self.shown(usd), shown)
+        self.assertEqual(self.shown(-0.0), "$0.00")  # Not a key above: -0.0 == 0.
+
+    def test_its_look_comes_from_the_theme(self):
+        config = {"cost": {"show": "always", "prefix": "US$ ", "decimals": 3, "point": ","}}
+        self.assertEqual(self.shown(1.5, config), "US$ 1,500")
+        config["cost"]["decimals"] = 0
+        self.assertEqual(self.shown(1.4, config), "US$ 1")
+
+    def test_colour_follows_the_shown_amount_white_above_5_dollars_and_pink_above_20(self):
+        cases = {5: BLUE + "$5.00", 5.004: BLUE + "$5.00", 5.01: WHITE + "$5.01", 20: WHITE + "$20.00",
+                 20.01: PINK + "$20.01"}
+        for usd, shown in cases.items():
+            with self.subTest(usd=usd):
+                self.assertTrue(render(with_cost(usd), config=COST_ALWAYS).endswith("  " + shown + RESET + "\n"))
+
+    def test_one_colour_or_a_threshold_list(self):
+        for color, ink in (("green", GREEN), ([{"up_to": 1, "color": "red"}, {"color": "green"}], GREEN)):
+            with self.subTest(color=color):
+                config = {"cost": {"show": "always", "color": color}}
+                self.assertTrue(render(with_cost(1.01), config=config).endswith("  " + ink + "$1.01" + RESET + "\n"))
+
+    def test_by_default_it_shows_only_without_usage_meter_data_as_for_api_users(self):
+        api = {"context_window": {"total_input_tokens": 106589}}
+        line = render(with_cost(1.2345, api))
+        self.assertTrue(line.endswith("  " + BLUE + "$1.23" + RESET + SEP + TOKENS + "\n"), repr(line))
+        no_numbers = dict(api, rate_limits={"five_hour": {"used_percentage": None}})
+        self.assertIn("$1.23", visible(render(with_cost(1.2345, no_numbers))))
+
+    def test_by_default_a_subscriber_s_line_stays_as_it_is(self):
+        one_meter = {"rate_limits": {"seven_day": FULL["rate_limits"]["seven_day"]}}
+        for data in (FULL, one_meter):
+            with self.subTest(data=data):
+                self.assertEqual(render(with_cost(1.2345, data)), render(data))
+
+    def test_by_default_nothing_shows_below_one_cent(self):
+        # A subscriber has no rate_limits before the first reply either, nor after /clear (which resets the cost).
+        for usd in (0, 0.004):
+            with self.subTest(usd=usd):
+                self.assertNotIn("$", visible(render(with_cost(usd))))
+
+    def test_never_hides_it(self):
+        self.assertNotIn("$", visible(render(with_cost(1.2345), config={"cost": {"show": "never"}})))
+
+    def test_no_amount_or_one_below_zero_is_left_out(self):
+        for usd in (None, "lots", [1], True, float("nan"), -1):
+            with self.subTest(usd=usd):
+                self.assertNotIn("$", visible(render(with_cost(usd), config=COST_ALWAYS)))
+        for data in ({}, {"cost": None}, {"cost": "lots"}):
+            with self.subTest(data=data):
+                self.assertNotIn("$", visible(render(data, config=COST_ALWAYS)))
+
+
+def with_model(name, data=None):
+    """Status line data with this model display name added."""
+    return dict(data or {}, model={"id": "claude-opus-5-5", "display_name": name})
+
+
+MODEL_ON = {"model": {"show": "always"}}
+CAT = PINK + "(=^･ω･^=)  ♪" + RESET
+
+
+class ModelNameTest(unittest.TestCase):
+    """The model Claude Code is using, by its display name: off unless the Config turns it on."""
+
+    def test_off_by_default(self):
+        self.assertEqual(render(with_model("Opus", FULL)), render(FULL))
+
+    def test_always_shows_the_name_after_the_mascot_in_white(self):
+        line = render(with_model("Opus", FULL), config=MODEL_ON)
+        self.assertTrue(line.startswith(CAT + SEP + WHITE + "Opus" + RESET + "  "), repr(line))
+        self.assertTrue(line.endswith(TOKENS + "\n"), repr(line))
+
+    def test_its_colour_comes_from_the_theme(self):
+        line = render(with_model("Opus"), config={"model": {"show": "always", "name_color": "green"}})
+        self.assertTrue(line.startswith(CAT + SEP + GREEN + "Opus" + RESET + "  "), repr(line))
+
+    def test_never_hides_it(self):
+        self.assertEqual(render(with_model("Opus"), config={"model": {"show": "never"}}), render({}))
+
+    def test_no_name_is_left_out(self):
+        for model in (None, "Opus", [], {}, {"display_name": ""}, {"display_name": "  "}, {"display_name": None},
+                      {"display_name": 4}, {"display_name": "Op\033[31mus"}, {"display_name": "Opus\n"},
+                      {"display_name": "Op" + HALF + "us"},
+                      {"display_name": "Opus\u202e"}):  # turns the text after it around
+            with self.subTest(model=model):
+                self.assertEqual(render({"model": model}, config=MODEL_ON), render({}, config=MODEL_ON))
+
+
+BOTH_ON = {"model": {"show": "always"}, "branch": {"show": "always"}}
+
+
+def with_effort(level, data=None):
+    """Status line data with this effort level added."""
+    return dict(data or {}, effort={"level": level})
+
+
+OPUS_HIGH = with_effort("high", with_model("Opus"))
+
+
+class EffortLevelTest(unittest.TestCase):
+    """The effort level, beside the Model name when Claude Code sends one: a Part that can be hidden on its own."""
+
+    def test_shows_beside_the_name_in_pink(self):
+        line = render(with_effort("xhigh", with_model("Opus", FULL)), config=MODEL_ON)
+        self.assertTrue(line.startswith(CAT + SEP + WHITE + "Opus" + RESET + " " + PINK + "xhigh" + RESET + "  "), repr(line))
+
+    def test_its_look_comes_from_the_theme(self):
+        config = {"model": {"show": "always", "between_parts": " · ", "effort_color": "green"}}
+        line = render(OPUS_HIGH, config=config)
+        self.assertTrue(line.startswith(CAT + SEP + WHITE + "Opus" + RESET + " · " + GREEN + "high" + RESET + "  "), repr(line))
+
+    def test_parts_show_in_the_order_given_and_the_others_hide(self):
+        for parts, shown in ((["effort", "name"], "high Opus"), (["name"], "Opus"), (["effort"], "high")):
+            with self.subTest(parts=parts):
+                line = visible(render(OPUS_HIGH, config={"model": {"show": "always", "parts": parts}}))
+                self.assertTrue(line.startswith(MASCOT + " │ " + shown + "  "), repr(line))
+
+    def test_without_a_level_the_name_stays(self):
+        for effort in (None, "high", {}, {"level": None}, {"level": ""}, {"level": 3}, {"level": "hi\033[0m"},
+                       {"level": "hi\udc80gh"}, {"level": "\u2067high"}):
+            with self.subTest(effort=effort):
+                data = dict(with_model("Opus"), effort=effort)
+                self.assertEqual(render(data, config=MODEL_ON), render(with_model("Opus"), config=MODEL_ON))
+
+    def test_without_a_name_the_level_does_not_show_alone(self):
+        self.assertEqual(render(with_effort("high"), config=MODEL_ON), render({}, config=MODEL_ON))
+
+    def test_the_drop_order_can_take_it_away_and_leave_the_name(self):
+        config = {"model": {"show": "always"}, "layout": {"drop_order": ["effort"]}}
+        self.assertTrue(visible(render(OPUS_HIGH, columns=38, config=config)).startswith(MASCOT + " │ Opus high  "))
+        self.assertTrue(visible(render(OPUS_HIGH, columns=37, config=config)).startswith(MASCOT + " │ Opus  "))
+
+
+BRANCH_ON = {"branch": {"show": "always"}}
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+
+def folder_with(files):
+    """A new folder holding these files (path inside it: text, or bytes), removed when the tests end."""
+    top = tempfile.mkdtemp()
+    unittest.addModuleCleanup(shutil.rmtree, top)
+    for path, content in files.items():
+        os.makedirs(os.path.dirname(os.path.join(top, path)), exist_ok=True)
+        with open(os.path.join(top, path), "wb") as f:
+            f.write(content.encode("utf-8") if isinstance(content, str) else content)
+    return top
+
+
+def in_folder(folder, data=None):
+    """Status line data saying Claude Code is in this folder."""
+    return dict(data or {}, workspace={"current_dir": folder, "project_dir": folder}, cwd=folder)
+
+
+def on_branch(head="ref: refs/heads/main\n", data=None):
+    """Status line data in a folder deep inside a repo whose HEAD holds this text."""
+    top = folder_with({".git/HEAD": head, "src/app/README": ""})
+    return in_folder(os.path.join(top, "src", "app"), data)
+
+
+class GitBranchTest(unittest.TestCase):
+    """The git branch of the folder Claude Code is in, found the way git finds it: off unless the Config turns it on."""
+
+    def test_off_by_default(self):
+        self.assertEqual(render(on_branch(data=FULL)), render(FULL))
+
+    def test_always_shows_the_branch_after_the_mascot_in_light_blue(self):
+        line = render(on_branch(data=FULL), config=BRANCH_ON)
+        self.assertTrue(line.startswith(CAT + SEP + BLUE + "⎇ main" + RESET + "  "), repr(line))
+
+    def test_after_the_model_name(self):
+        data = on_branch("ref: refs/heads/feature/cats\n", OPUS_HIGH)
+        line = visible(render(data, config={"model": {"show": "always"}, "branch": {"show": "always"}}))
+        self.assertTrue(line.startswith(MASCOT + " │ Opus high │ ⎇ feature/cats  "), repr(line))
+
+    def test_its_look_comes_from_the_theme(self):
+        line = render(on_branch(), config={"branch": {"show": "always", "icon": "git:", "color": "green"}})
+        self.assertTrue(line.startswith(CAT + SEP + GREEN + "git:main" + RESET + "  "), repr(line))
+
+    def test_without_a_current_dir_it_looks_in_cwd(self):
+        data = on_branch()
+        self.assertEqual(render({"cwd": data["cwd"]}, config=BRANCH_ON), render(data, config=BRANCH_ON))
+        data["workspace"]["current_dir"] = None
+        self.assertEqual(render(data, config=BRANCH_ON), render(on_branch(), config=BRANCH_ON))
+
+    def test_a_git_file_points_to_a_worktree_s_or_a_submodule_s_git_folder(self):
+        for gitdir in ("../.git/modules/sub", "{top}/.git/modules/sub"):
+            with self.subTest(gitdir=gitdir):
+                top = folder_with({".git/modules/sub/HEAD": "ref: refs/heads/side\n"})
+                os.makedirs(os.path.join(top, "sub", "deep"))
+                with open(os.path.join(top, "sub", ".git"), "w") as f:
+                    f.write("gitdir: " + gitdir.format(top=top) + "\n")
+                line = visible(render(in_folder(os.path.join(top, "sub", "deep")), config=BRANCH_ON))
+                self.assertTrue(line.startswith(MASCOT + " │ ⎇ side  "), repr(line))
+
+    def test_a_detached_head_shows_the_start_of_the_commit_id(self):
+        for length, shown in ((None, " │ ⎇ 0123456  "), (12, " │ ⎇ 0123456789ab  "), (0, "  ")):
+            with self.subTest(length=length):
+                config = {"branch": {"show": "always"}}
+                if length is not None:
+                    config["branch"]["commit_length"] = length
+                line = visible(render(on_branch(COMMIT + "\n"), config=config))
+                self.assertTrue(line.startswith(MASCOT + shown), repr(line))
+
+    def test_nothing_to_show_leaves_it_out_and_never_breaks_the_line(self):
+        heads = ("", "\n", "garbage\n", "ref: refs/heads/\n", "ref: refs/tags/v1\n", COMMIT[:39] + "\n",
+                 "ref: refs/heads/.invalid\n",  # a reftable repository: the branch is kept elsewhere
+                 "ref: refs/heads/a\033[31mb\n", b"ref: refs/heads/\xff\n", "ref: refs/heads/a\u202eb\n")
+        for head in heads:
+            with self.subTest(head=head):
+                self.assertEqual(render(on_branch(head), config=BRANCH_ON), render({}, config=BRANCH_ON))
+
+    def test_no_repo_or_an_unreadable_one_leaves_it_out(self):
+        no_head = folder_with({".git/config": ""})
+        head_is_a_folder = folder_with({".git/HEAD/x": ""})
+        nowhere = folder_with({".git": "gitdir: missing\n"})
+        not_a_link = folder_with({".git": "nothing here\n"})
+        for folder in (folder_with({"a": ""}), no_head, head_is_a_folder, nowhere, not_a_link, "/no/such/folder",
+                       "relative/nowhere", "", "bad\0name", 5, None, ["/"]):
+            with self.subTest(folder=folder):
+                self.assertEqual(render(in_folder(folder), config=BRANCH_ON), render({}, config=BRANCH_ON))
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_matches_what_git_itself_says_in_a_repo_and_a_worktree(self):
+        top = folder_with({})
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t",
+                   GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+
+        def git(*args):
+            subprocess.run(["git", "-C", top] + list(args), env=env, check=True, capture_output=True)
+
+        git("init", "-q", "-b", "trunk", "repo")
+        top_repo = os.path.join(top, "repo")
+        git("-C", top_repo, "commit", "-q", "--allow-empty", "-m", "first")
+        git("-C", top_repo, "worktree", "add", "-q", "-b", "feature", os.path.join(top, "wt"))
+        for folder, shown in (("repo", "trunk"), ("wt", "feature")):
+            with self.subTest(folder=folder):
+                line = visible(render(in_folder(os.path.join(top, folder)), config=BRANCH_ON))
+                self.assertTrue(line.startswith(MASCOT + " │ ⎇ " + shown + "  "), repr(line))
+
+
 class LayoutConfigTest(unittest.TestCase):
     def test_each_group_has_its_segments_in_order_and_its_own_separator(self):
         config = {"layout": {"left": {"segments": ["mascot", "context"], "separator": " · "},
@@ -493,6 +752,33 @@ class DropOrderTest(unittest.TestCase):
         for columns, line in lines.items():
             with self.subTest(columns=columns):
                 self.assertEqual(visible(render(FULL, columns=columns)), line)
+
+    def test_an_api_user_s_line_drops_the_mascot_the_context_counter_then_the_cost(self):
+        api = with_cost(1.2345, {"context_window": FULL["context_window"]})
+        lines = {
+            40: MASCOT + "  " + "$1.23 │ 106.6k",
+            39: " " * 13 + "$1.23 │ 106.6k",
+            27: " " * 10 + "$1.23",
+            18: " " * 6,
+        }
+        for columns, line in lines.items():
+            with self.subTest(columns=columns):
+                self.assertEqual(visible(render(api, columns=columns)), line)
+
+    def test_with_the_model_name_and_git_branch_on_they_go_after_the_bars_effort_first_before_the_mascot(self):
+        data = on_branch(data=with_effort("high", with_model("Opus", FULL)))
+        left = MASCOT + " │ Opus high │ ⎇ main"
+        lines = {
+            109: left + "  " + "5h ◆◆◇◇◇◇ 37% ↻ 8:40 AM │ 7d ◆◆◆◆◇◇ 62% ↻ Fri 3:05 PM │ 106.6k",
+            108: left + " " * 25 + "5h ◆◆◇◇◇◇ 37% │ 7d ◆◆◆◆◇◇ 62% │ 106.6k",
+            84: left + " " * 15 + "5h 37% │ 7d 62% │ 106.6k",
+            70: MASCOT + " │ Opus │ ⎇ main" + " " * 6 + "5h 37% │ 7d 62% │ 106.6k",
+            65: MASCOT + " │ Opus" + " " * 10 + "5h 37% │ 7d 62% │ 106.6k",
+            56: MASCOT + " " * 8 + "5h 37% │ 7d 62% │ 106.6k",
+        }
+        for columns, line in lines.items():
+            with self.subTest(columns=columns):
+                self.assertEqual(visible(render(data, columns=columns, config=BOTH_ON)), line)
 
     def test_the_drop_order_is_configurable_and_what_it_leaves_out_stays(self):
         config = {"layout": {"drop_order": ["seven_day"]}}
@@ -561,8 +847,8 @@ class UnicodeSwitchTest(unittest.TestCase):
 
 
 class NeverCrashTest(unittest.TestCase):
-    """Whatever breaks, a line and exit 0: the Minimal line (only the usage percentages, in Plain mode), or an empty
-    line when even the theme files can't be read. Why goes to the warnings log, once."""
+    """Whatever breaks, a line and exit 0: the Minimal line (only the usage percentages, else the Session cost, in
+    Plain mode), or an empty line when even the theme files can't be read. Why goes to the warnings log, once."""
 
     def drawn(self, stdin, program=BIN, env=None, config=None):
         """The line from the first of two runs a second apart, and the warnings log after both."""
@@ -581,6 +867,23 @@ class NeverCrashTest(unittest.TestCase):
             self.assertEqual((result.returncode, result.stderr), (0, b""))
         return results[0].stdout.decode("utf-8"), log
 
+    def test_a_custom_text_segment_with_half_a_character_is_left_out(self):
+        config = {"layout": {"left": {"segments": ["mascot", {"text": "a" + HALF + "b"}]}}}
+        line, _ = self.drawn(json.dumps(FULL).encode("utf-8"), config=config)
+        self.assertEqual(line, render(FULL))
+
+    def test_a_warning_quoting_half_a_character_still_reaches_the_log(self):
+        cases = [
+            ({"layout": {"left": {"segments": ["mascot", {"text": HALF}]}}}, "layout.left.segments[1]"),
+            ({"color": HALF}, r'color: "\ud800" is not one of'),
+            ({"mascot": {HALF: 1}}, "not a setting purrline knows"),
+        ]
+        for config, warning in cases:
+            with self.subTest(warning=warning):
+                line, log = self.drawn(json.dumps(FULL).encode("utf-8"), config=config)
+                self.assertEqual(line, render(FULL))
+                self.assertIn(warning, log)
+
     def test_a_failure_draws_the_minimal_line_with_the_percentages_it_can_read(self):
         # A context_window that isn't a JSON object breaks the line; a percentage that isn't a number is left out.
         cases = [
@@ -593,6 +896,21 @@ class NeverCrashTest(unittest.TestCase):
                 data = json.loads(json.dumps(FULL))
                 data["context_window"] = "lots"
                 data["rate_limits"].update(change)
+                self.assertEqual(self.drawn(json.dumps(data).encode("utf-8"))[0], line + "\n")
+
+    def test_without_percentages_the_minimal_line_shows_the_session_cost(self):
+        broken = {"context_window": "lots"}
+        cases = [
+            (with_cost(1.2345, broken), " " * 103 + "$1.23"),
+            (with_cost(1.2345, dict(FULL, **broken)), " " * 99 + "37% | 62%"),
+            (with_cost("lots", broken), " " * 108),
+            (dict(broken, cost="lots"), " " * 108),
+            # Numbers sent as text read as on the normal line.
+            (with_cost("1.5", broken), " " * 103 + "$1.50"),
+            (with_cost(2, dict(broken, rate_limits={"five_hour": {"used_percentage": "42"}})), " " * 105 + "42%"),
+        ]
+        for data, line in cases:
+            with self.subTest(data=data):
                 self.assertEqual(self.drawn(json.dumps(data).encode("utf-8"))[0], line + "\n")
 
     def test_numbers_that_are_not_numbers_leave_their_segment_out(self):
@@ -732,6 +1050,59 @@ class PresetTest(unittest.TestCase):
         self.assertEqual(line, MASCOT + " " * 34 + "5h ◆◆◇◇◇◇ 37% ↻ 8:40 AM · 7d ◆◆◆◆◇◇ 62% ↻ Fri 3:05 PM · 106.6k\n")
 
 
+class PresetModelAndBranchTest(unittest.TestCase):
+    """The Model name and Git branch in every Preset: off unless the Config turns them on, then on the left."""
+
+    def setUp(self):
+        # Made per test: module cleanups (which remove the repo folder) run after every test module, not just this one.
+        self.data = on_branch(data=with_effort("high", with_model("Opus", FULL)))
+
+    def test_off_by_default_so_a_subscriber_s_and_an_api_user_s_line_stay_as_they_are(self):
+        api = with_cost(1.2345, {"context_window": FULL["context_window"]})
+        for preset in ("kitty", "minimal", "classic"):
+            for name, data in (("a subscriber's", FULL), ("an API user's", api)):
+                with self.subTest(preset=preset, line=name):
+                    config = {"preset": preset}
+                    shown = on_branch(data=with_effort("high", with_model("Opus", data)))
+                    self.assertEqual(render(shown, columns=120, config=config), render(data, columns=120, config=config))
+
+    def test_minimal_shows_them_where_the_mascot_would_be_in_no_colour(self):
+        line = render(self.data, columns=120, config=dict(BOTH_ON, preset="minimal", color="always"))
+        self.assertEqual(line, "Opus high · ⎇ main" + " " * 66 + "5h 37% · 7d 62% · 106.6k\n")
+        line = render(self.data, columns=120, env={"LC_ALL": "C"}, config=dict(BOTH_ON, preset="minimal"))
+        self.assertEqual(line, "Opus high | git:main" + " " * 64 + "5h 37% | 7d 62% | 106.6k\n")
+
+    def test_classic_shows_them_in_ascii_with_unicode_on_or_off(self):
+        for env in ({}, {"LC_ALL": "C"}):
+            with self.subTest(env=env):
+                line = render(self.data, columns=120, env=env, config=dict(BOTH_ON, preset="classic"))
+                start = (PINK + "=^.^=" + RESET + ClassicPresetTest.SEP + WHITE + "Opus" + RESET + " " + PINK + "high" + RESET
+                         + ClassicPresetTest.SEP + BLUE + "git:main" + RESET + "  ")
+                self.assertTrue(line.startswith(start), repr(line))
+                self.assertTrue(line.isascii(), line)
+
+
+class PresetCostTest(unittest.TestCase):
+    """An API user's line in every Preset: the Session cost where the Usage meters would be."""
+
+    API = with_cost(1.2345, {"context_window": FULL["context_window"]})
+
+    def test_minimal_shows_it_in_no_colour(self):
+        line = render(self.API, columns=120, config={"preset": "minimal", "color": "always"})
+        self.assertEqual(line, " " * 94 + "$1.23 · 106.6k\n")
+
+    def test_classic_shows_it_in_the_kitty_preset_s_colours(self):
+        line = render(self.API, columns=120, config={"preset": "classic"})
+        self.assertTrue(line.endswith("  " + BLUE + "$1.23" + RESET + ClassicPresetTest.SEP + TOKENS + "\n"), repr(line))
+
+    def test_with_unicode_off_every_preset_shows_it_in_ascii(self):
+        for preset in ("kitty", "minimal", "classic"):
+            with self.subTest(preset=preset):
+                line = render(self.API, columns=120, config={"preset": preset, "unicode": "never"})
+                self.assertIn("$1.23 | 106.6k", visible(line))
+                self.assertTrue(line.isascii(), line)
+
+
 def classic_bar(filled, empty):
     return WHITE + "[" + RESET + (BLUE + "#") * filled + (PINK + "-") * empty + RESET + WHITE + "]" + RESET
 
@@ -771,6 +1142,16 @@ class EveryPresetTest(unittest.TestCase):
                     args = ["preview", "--frames", "--config", config_file({"preset": preset, "unicode": "never"})]
                     shown = run(args + (["--reaction", reaction] if reaction else []))
                     self.assertTrue(shown.isascii(), shown)
+            with self.subTest(preset=preset, line="an API user's"):
+                args = ["preview", "--five", "off", "--week", "off", "--config", config_file({"preset": preset, "unicode": "never"})]
+                shown = run(args)
+                self.assertIn("$1.23", shown)
+                self.assertTrue(shown.isascii(), shown)
+            with self.subTest(preset=preset, line="with the Model name and Git branch on"):
+                args = ["preview", "--config", config_file(dict(BOTH_ON, preset=preset, unicode="never"))]
+                shown = run(args)
+                self.assertIn("Opus high | git:main", visible(shown))
+                self.assertTrue(shown.isascii(), shown)
 
 
 class PreviewTest(unittest.TestCase):
@@ -790,6 +1171,32 @@ class PreviewTest(unittest.TestCase):
                           + SEP + PINK + "250.0k" + RESET + "\n"),
             repr(line),
         )
+
+    def test_preview_shows_an_api_user_s_line_with_both_usage_meters_off(self):
+        line = run(["preview", "--five", "off", "--week", "off", "--cost", "4.5"], columns=100)
+        self.assertTrue(line.endswith("  " + BLUE + "$4.50" + RESET + SEP + BLUE + "87.3k" + RESET + "\n"), repr(line))
+        self.assertIn("$1.23", run(["preview", "--five", "off", "--week", "off"]))
+
+    def test_preview_s_cost_follows_the_auto_rule_and_can_be_left_out(self):
+        self.assertNotIn("$", run(["preview", "--cost", "4.5"]))
+        self.assertIn("$4.50", run(["preview", "--cost", "4.5"], config=COST_ALWAYS))
+        self.assertNotIn("$", run(["preview", "--cost", "off"], config=COST_ALWAYS))
+
+    def test_preview_shows_a_made_up_model_name_and_git_branch_when_the_config_turns_them_on(self):
+        line = visible(run(["preview"], config=BOTH_ON))
+        self.assertTrue(line.startswith(MASCOT + " │ Opus high │ ⎇ main  "), repr(line))
+        line = visible(run(["preview", "--model", "Sonnet", "--effort", "max", "--branch", "feature/cats"], config=BOTH_ON))
+        self.assertTrue(line.startswith(MASCOT + " │ Sonnet max │ ⎇ feature/cats  "), repr(line))
+
+    def test_preview_s_model_name_effort_level_and_branch_can_be_left_out(self):
+        for args, shown in ((["--effort", "off"], " │ Opus │ ⎇ main  "), (["--branch", "off"], " │ Opus high  "),
+                            (["--model", "off"], " │ ⎇ main  "), (["--model", "off", "--branch", "off"], "  ")):
+            with self.subTest(args=args):
+                line = visible(run(["preview"] + args, config=BOTH_ON))
+                self.assertTrue(line.startswith(MASCOT + shown), repr(line))
+
+    def test_preview_s_model_name_and_branch_stay_off_unless_the_config_turns_them_on(self):
+        self.assertEqual(run(["preview", "--model", "Sonnet", "--branch", "dev"]), run(["preview"]))
 
     def test_preview_says_a_bad_number_in_plain_words(self):
         result = run_purrline(["preview", "--five", "lots"])

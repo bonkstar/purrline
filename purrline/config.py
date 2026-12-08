@@ -115,7 +115,10 @@ def log_warnings(warnings, environ, now):
     try:
         where = folder(environ)
         seen_path = os.path.join(where, "warnings.seen")
-        fingerprint = hashlib.sha256("\n".join(warnings).encode("utf-8")).hexdigest().encode("ascii")
+        # A warning can quote half of a character from the Config (a lone surrogate), which plain UTF-8 can't hold.
+        # The log writes it as its escape, \ud800; the fingerprint keeps it as it is, so a Config that types
+        # \ud800 out instead is still a change.
+        fingerprint = hashlib.sha256("\n".join(warnings).encode("utf-8", "surrogatepass")).hexdigest().encode("ascii")
         try:
             with open(seen_path, "rb") as f:
                 seen = f.read()
@@ -127,7 +130,7 @@ def log_warnings(warnings, environ, now):
         lines = "".join("  %s\n" % warning.replace("\n", "\n    ") for warning in warnings)
         entry = format_time("%Y-%m-%d %H:%M:%S", now) + "\n" + lines
         os.makedirs(where, exist_ok=True)
-        _append_capped(os.path.join(where, "warnings.log"), entry.encode("utf-8"))
+        _append_capped(os.path.join(where, "warnings.log"), entry.encode("utf-8", "backslashreplace"))
         write_whole(seen_path, fingerprint)
     except Exception:
         pass

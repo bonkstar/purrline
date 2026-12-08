@@ -2,7 +2,10 @@
   "version": 1,
   "layout": {
     "left": {
-      "segments": [],
+      "segments": [
+        "model",
+        "branch"
+      ],
       "separator": " · "
     },
     "right": {
@@ -26,6 +29,16 @@
     }
   },
   "context": {
+    "color": ""
+  },
+  "cost": {
+    "color": ""
+  },
+  "model": {
+    "name_color": "",
+    "effort_color": ""
+  },
+  "branch": {
     "color": ""
   },
   "ascii": {

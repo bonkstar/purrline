@@ -5,7 +5,9 @@
   "layout": {
     "left": {
       "segments": [
-        "mascot"
+        "mascot",
+        "model",
+        "branch"
       ],
       "separator": [
         " ",
@@ -20,6 +22,7 @@
       "segments": [
         "five_hour",
         "seven_day",
+        "cost",
         "context"
       ],
       "separator": [
@@ -37,9 +40,13 @@
     "drop_order": [
       "reset_time",
       "bar",
+      "effort",
+      "branch",
+      "model",
       "mascot",
       "context",
       "label",
+      "cost",
       "percentage"
     ]
   },
@@ -181,6 +188,41 @@
       }
     ]
   },
+  "cost": {
+    "show": "auto",
+    "prefix": "$",
+    "decimals": 2,
+    "point": ".",
+    "color": [
+      {
+        "up_to": 5,
+        "color": 117
+      },
+      {
+        "up_to": 20,
+        "color": "bright_white"
+      },
+      {
+        "color": 218
+      }
+    ]
+  },
+  "model": {
+    "show": "never",
+    "parts": [
+      "name",
+      "effort"
+    ],
+    "between_parts": " ",
+    "name_color": "bright_white",
+    "effort_color": 218
+  },
+  "branch": {
+    "show": "never",
+    "icon": "⎇ ",
+    "color": 117,
+    "commit_length": 7
+  },
   "ascii": {
     "layout": {
       "left": {
@@ -277,6 +319,9 @@
         "empty": "-"
       },
       "reset_icon": "@ "
+    },
+    "branch": {
+      "icon": "git:"
     }
   }
 }

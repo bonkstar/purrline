@@ -94,5 +94,8 @@
       }
     },
     "reset_icon": "@ "
+  },
+  "branch": {
+    "icon": "git:"
   }
 }
