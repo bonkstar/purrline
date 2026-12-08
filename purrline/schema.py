@@ -387,11 +387,8 @@ def _window(name):
     }, about="The %s Usage meter." % name)
 
 
-THEME = Object({
-    "$schema": Text("Where editors find the JSON Schema for this file, for autocomplete. purrline ignores it."),
-    "version": Number("The Config's schema version. Left out: the current one.", whole=True, low=1),
-    # Checked by config.resolve against the Presets purrline ships; here for the documentation.
-    "preset": Text("The Preset under this Config. One field switches the whole look; the Config changes what it names."),
+# The look itself, which an ASCII overlay changes too.
+_LOOK = {
     "layout": Object({
         "left": _group("left"),
         "right": _group("right"),
@@ -401,6 +398,12 @@ THEME = Object({
             "Columns kept free after the right Group, at the terminal's right edge.", whole=True, low=0, high=1000
         ),
         "fallback_width": Number("Terminal width to assume when it can't be found out.", whole=True, low=1, high=1000),
+        "drop_order": List(
+            Choice(("reset_time", "bar", "label", "percentage", "mascot", "five_hour", "seven_day", "context", "text")),
+            about="What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts"
+            " (reset_time, bar, label, percentage, in both meters), Segments (mascot, five_hour, seven_day, context),"
+            " or text (every custom-text Segment). What isn't listed always stays.",
+        ),
     }, about="Where the Segments go."),
     "mascot": Object({
         "color": Color("The Mascot's colour, and its Extras' unless extra_color is set."),
@@ -470,6 +473,29 @@ THEME = Object({
         }, about="How the count is written, such as 106.6k."),
         "color": _numbered("The count's colour."),
     }, about="The Context counter: tokens in the context window right now."),
+}
+
+ASCII = Object(_LOOK, about=(
+    "ASCII stand-ins for this file's glyphs, in the same shape as the look, laid over it right after it when"
+    " Unicode is off (see unicode). What it doesn't name stays."
+))
+
+THEME = Object({
+    "$schema": Text("Where editors find the JSON Schema for this file, for autocomplete. purrline ignores it."),
+    "version": Number("The Config's schema version. Left out: the current one.", whole=True, low=1),
+    # Checked by config.resolve against the Presets purrline ships; here for the documentation.
+    "preset": Text("The Preset under this Config. One field switches the whole look; the Config changes what it names."),
+    "color": Choice(
+        ("auto", "always", "never"),
+        about="Draw colours: always, never, or auto (not when NO_COLOR is set or TERM is dumb).",
+    ),
+    "unicode": Choice(
+        ("auto", "always", "never"),
+        about="Draw Unicode glyphs: always, never (the ascii overlays instead), or auto (not when the locale,"
+        " the first of LC_ALL, LC_CTYPE and LANG that is set, isn't UTF-8).",
+    ),
+    **_LOOK,
+    "ascii": ASCII,
 }, about="A purrline Config: any part of a Theme, laid over the Preset it picks.")
 
 

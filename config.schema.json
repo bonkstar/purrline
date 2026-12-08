@@ -23,6 +23,24 @@
       ],
       "default": "kitty"
     },
+    "color": {
+      "description": "Draw colours: always, never, or auto (not when NO_COLOR is set or TERM is dumb).",
+      "default": "auto",
+      "enum": [
+        "auto",
+        "always",
+        "never"
+      ]
+    },
+    "unicode": {
+      "description": "Draw Unicode glyphs: always, never (the ascii overlays instead), or auto (not when the locale, the first of LC_ALL, LC_CTYPE and LANG that is set, isn't UTF-8).",
+      "default": "auto",
+      "enum": [
+        "auto",
+        "always",
+        "never"
+      ]
+    },
     "layout": {
       "description": "Where the Segments go.",
       "type": "object",
@@ -322,6 +340,31 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000
+        },
+        "drop_order": {
+          "description": "What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts (reset_time, bar, label, percentage, in both meters), Segments (mascot, five_hour, seven_day, context), or text (every custom-text Segment). What isn't listed always stays.",
+          "default": [
+            "reset_time",
+            "bar",
+            "mascot",
+            "context",
+            "label",
+            "percentage"
+          ],
+          "type": "array",
+          "items": {
+            "enum": [
+              "reset_time",
+              "bar",
+              "label",
+              "percentage",
+              "mascot",
+              "five_hour",
+              "seven_day",
+              "context",
+              "text"
+            ]
+          }
         }
       }
     },
@@ -1053,6 +1096,1000 @@
               "minItems": 1
             }
           ]
+        }
+      }
+    },
+    "ascii": {
+      "description": "ASCII stand-ins for this file's glyphs, in the same shape as the look, laid over it right after it when Unicode is off (see unicode). What it doesn't name stays.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layout": {
+          "description": "Where the Segments go.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "description": "The left Group.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "segments": {
+                  "description": "The Segments on the left, in order: mascot, five_hour, seven_day, context, or custom text {\"text\": ..., \"color\": ...}.",
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "mascot",
+                          "five_hour",
+                          "seven_day",
+                          "context"
+                        ]
+                      },
+                      {
+                        "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "text"
+                        ],
+                        "properties": {
+                          "text": {
+                            "description": "The text.",
+                            "type": "string"
+                          },
+                          "color": {
+                            "description": "Its colour. Left out: the terminal's own.",
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "separator": {
+                  "description": "Drawn between two Segments: text, {\"text\", \"color\"}, or a list of those.",
+                  "default": [
+                    " ",
+                    {
+                      "text": "|",
+                      "color": "bright_white"
+                    },
+                    " "
+                  ],
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "description": "The text.",
+                          "type": "string"
+                        },
+                        "color": {
+                          "description": "Its colour. Left out: the terminal's own.",
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "text"
+                            ],
+                            "properties": {
+                              "text": {
+                                "description": "The text.",
+                                "type": "string"
+                              },
+                              "color": {
+                                "description": "Its colour. Left out: the terminal's own.",
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 255
+                                  },
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "right": {
+              "description": "The right Group.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "segments": {
+                  "description": "The Segments on the right, in order: mascot, five_hour, seven_day, context, or custom text {\"text\": ..., \"color\": ...}.",
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "mascot",
+                          "five_hour",
+                          "seven_day",
+                          "context"
+                        ]
+                      },
+                      {
+                        "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "text"
+                        ],
+                        "properties": {
+                          "text": {
+                            "description": "The text.",
+                            "type": "string"
+                          },
+                          "color": {
+                            "description": "Its colour. Left out: the terminal's own.",
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "separator": {
+                  "description": "Drawn between two Segments: text, {\"text\", \"color\"}, or a list of those.",
+                  "default": [
+                    " ",
+                    {
+                      "text": "|",
+                      "color": "bright_white"
+                    },
+                    " "
+                  ],
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "description": "The text.",
+                          "type": "string"
+                        },
+                        "color": {
+                          "description": "Its colour. Left out: the terminal's own.",
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "text"
+                            ],
+                            "properties": {
+                              "text": {
+                                "description": "The text.",
+                                "type": "string"
+                              },
+                              "color": {
+                                "description": "Its colour. Left out: the terminal's own.",
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 255
+                                  },
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "min_gap": {
+              "description": "Fewest spaces between the left and right Groups.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "margin": {
+              "description": "Columns kept free after the right Group, at the terminal's right edge.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "fallback_width": {
+              "description": "Terminal width to assume when it can't be found out.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "drop_order": {
+              "description": "What goes, first to last, when the terminal is too narrow, until the line fits: Usage meter Parts (reset_time, bar, label, percentage, in both meters), Segments (mascot, five_hour, seven_day, context), or text (every custom-text Segment). What isn't listed always stays.",
+              "type": "array",
+              "items": {
+                "enum": [
+                  "reset_time",
+                  "bar",
+                  "label",
+                  "percentage",
+                  "mascot",
+                  "five_hour",
+                  "seven_day",
+                  "context",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "mascot": {
+          "description": "The animated text character.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The Mascot's colour, and its Extras' unless extra_color is set.",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                }
+              ]
+            },
+            "extra_color": {
+              "description": "The Extras' own colour. Left out: the Mascot's colour.",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                }
+              ]
+            },
+            "interval": {
+              "description": "Seconds each Frame stays unless it has its own duration. Rounded to whole seconds: Claude Code redraws once a second.",
+              "type": "number",
+              "minimum": 0
+            },
+            "frames": {
+              "description": "The Idle loop: its Frames, in order.",
+              "default": [
+                {
+                  "text": "(=^.w.^=)",
+                  "extra": "  ~"
+                },
+                {
+                  "text": "(=^.w.^=)",
+                  "extra": " ~ "
+                },
+                {
+                  "text": "(=^-w-^=)",
+                  "extra": " ~  "
+                },
+                {
+                  "text": "(=^.w.^=)",
+                  "extra": "  ~"
+                },
+                {
+                  "text": "(=^.o.^=)",
+                  "extra": " ~ "
+                },
+                {
+                  "text": "(=^-o-^=)",
+                  "extra": " z Z"
+                }
+              ],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "description": "The Mascot in this Frame.",
+                    "type": "string"
+                  },
+                  "extra": {
+                    "description": "A symbol drawn after it, like ♪.",
+                    "type": "string"
+                  },
+                  "duration": {
+                    "description": "Seconds this Frame stays, instead of the interval.",
+                    "type": "number",
+                    "minimum": 0
+                  }
+                }
+              },
+              "minItems": 1
+            },
+            "reactions": {
+              "description": "The Mascot's Reactions, by name: Frames shown instead of the Idle loop while their Trigger is on. Add one under a new name; set one to false to turn it off.",
+              "default": {
+                "grumpy": {
+                  "frames": [
+                    {
+                      "text": "(=^>_<^=)"
+                    }
+                  ]
+                },
+                "sleepy": {
+                  "frames": [
+                    {
+                      "text": "(=^-w-^=)",
+                      "extra": " "
+                    },
+                    {
+                      "text": "(=^-w-^=)",
+                      "extra": " z"
+                    },
+                    {
+                      "text": "(=^-w-^=)",
+                      "extra": " z Z"
+                    }
+                  ]
+                },
+                "sweaty": {
+                  "frames": [
+                    {
+                      "text": "(=^;w;^=)"
+                    }
+                  ]
+                },
+                "nervous": {
+                  "frames": [
+                    {
+                      "text": "(=^OwO^=)"
+                    }
+                  ]
+                }
+              },
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "priority": {
+                        "description": "When several Reactions are on at once, the highest priority shows.",
+                        "type": "number"
+                      },
+                      "trigger": {
+                        "description": "What turns it on: error (a tool call failed, or a turn ended on an API error), waiting (Claude needs you: its turn ended or a permission prompt is open), high_context, high_usage.",
+                        "enum": [
+                          "error",
+                          "waiting",
+                          "high_context",
+                          "high_usage"
+                        ]
+                      },
+                      "frames": {
+                        "description": "Its Frames, in order, shown in turn like the Idle loop's.",
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "text"
+                          ],
+                          "properties": {
+                            "text": {
+                              "description": "The Mascot in this Frame.",
+                              "type": "string"
+                            },
+                            "extra": {
+                              "description": "A symbol drawn after it, like ♪.",
+                              "type": "string"
+                            },
+                            "duration": {
+                              "description": "Seconds this Frame stays, instead of the interval.",
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "minItems": 1
+                      },
+                      "color": {
+                        "description": "Its colour, and its Extras'. Left out: the Mascot's.",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                          }
+                        ]
+                      },
+                      "extra_color": {
+                        "description": "Its Extras' own colour.",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                          }
+                        ]
+                      },
+                      "duration": {
+                        "description": "error: seconds it shows after the Error.",
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "delay": {
+                        "description": "waiting: seconds Claude must have waited before it shows. Left out: none.",
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "threshold": {
+                        "description": "On at or above this. high_context: tokens in the context window, or a percentage like \"80%\" of what Claude Code allows before it compacts. high_usage: the Usage meter's percentage.",
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9]+(\\.[0-9]+)?%$"
+                          }
+                        ]
+                      },
+                      "window": {
+                        "description": "high_usage: the Usage meter it watches.",
+                        "enum": [
+                          "five_hour",
+                          "seven_day"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "const": false,
+                    "description": "Turns it off."
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "usage": {
+          "description": "The Usage meters: how much of the 5-hour and 7-day limits is used.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "parts": {
+              "description": "The Parts each Usage meter shows, in order: label, bar, percentage, reset_time.",
+              "type": "array",
+              "items": {
+                "enum": [
+                  "label",
+                  "bar",
+                  "percentage",
+                  "reset_time"
+                ]
+              }
+            },
+            "between_parts": {
+              "description": "Drawn between two Parts.",
+              "type": "string"
+            },
+            "label_color": {
+              "description": "The label's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "color"
+                    ],
+                    "properties": {
+                      "up_to": {
+                        "description": "Up to this number (inclusive).",
+                        "type": "number"
+                      },
+                      "color": {
+                        "description": "The colour.",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "percent_suffix": {
+              "description": "Drawn after the percentage.",
+              "type": "string"
+            },
+            "percent_color": {
+              "description": "The percentage's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "color"
+                    ],
+                    "properties": {
+                      "up_to": {
+                        "description": "Up to this number (inclusive).",
+                        "type": "number"
+                      },
+                      "color": {
+                        "description": "The colour.",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "bar": {
+              "description": "The Bar, which fills with the percentage.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "length": {
+                  "description": "Cells in the Bar.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "filled": {
+                  "description": "A full cell.",
+                  "default": "#",
+                  "type": "string"
+                },
+                "empty": {
+                  "description": "An empty cell.",
+                  "default": "-",
+                  "type": "string"
+                },
+                "partial": {
+                  "description": "Glyphs for a part-filled cell, least filled first, like ▏▎▍▌▋▊▉. Empty: cells are full or empty.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "filled_color": {
+                  "description": "Full and part-filled cells' colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "color"
+                        ],
+                        "properties": {
+                          "up_to": {
+                            "description": "Up to this number (inclusive).",
+                            "type": "number"
+                          },
+                          "color": {
+                            "description": "The colour.",
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "empty_color": {
+                  "description": "Empty cells' colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "color"
+                        ],
+                        "properties": {
+                          "up_to": {
+                            "description": "Up to this number (inclusive).",
+                            "type": "number"
+                          },
+                          "color": {
+                            "description": "The colour.",
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                }
+              }
+            },
+            "reset_icon": {
+              "description": "Drawn before the Reset time.",
+              "default": "@ ",
+              "type": "string"
+            },
+            "reset_color": {
+              "description": "The Reset time's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "color"
+                    ],
+                    "properties": {
+                      "up_to": {
+                        "description": "Up to this number (inclusive).",
+                        "type": "number"
+                      },
+                      "color": {
+                        "description": "The colour.",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "windows": {
+              "description": "What differs between the two Usage meters.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "five_hour": {
+                  "description": "The 5-hour Usage meter.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "description": "The 5-hour meter's label.",
+                      "type": "string"
+                    },
+                    "reset_format": {
+                      "description": "How the 5-hour Reset time is written: strftime codes like %a %I:%M %p; %-I and the like drop the leading zero.",
+                      "type": "string"
+                    }
+                  }
+                },
+                "seven_day": {
+                  "description": "The 7-day Usage meter.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "description": "The 7-day meter's label.",
+                      "type": "string"
+                    },
+                    "reset_format": {
+                      "description": "How the 7-day Reset time is written: strftime codes like %a %I:%M %p; %-I and the like drop the leading zero.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "context": {
+          "description": "The Context counter: tokens in the context window right now.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "number": {
+              "description": "How the count is written, such as 106.6k.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "description": "Counts from this on are shortened.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "divide_by": {
+                  "description": "A shortened count is divided by this.",
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "decimals": {
+                  "description": "Decimals in a shortened count.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 6
+                },
+                "point": {
+                  "description": "The decimal point.",
+                  "type": "string"
+                },
+                "suffix": {
+                  "description": "Drawn after a shortened count, like k.",
+                  "type": "string"
+                }
+              }
+            },
+            "color": {
+              "description": "The count's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "color"
+                    ],
+                    "properties": {
+                      "up_to": {
+                        "description": "Up to this number (inclusive).",
+                        "type": "number"
+                      },
+                      "color": {
+                        "description": "The colour.",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "minItems": 1
+                }
+              ]
+            }
+          }
         }
       }
     }

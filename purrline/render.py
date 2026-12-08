@@ -107,8 +107,8 @@ def frame_clocks(theme, now):
     return [now - now % total + start for start in starts]
 
 
-def usage_meter(theme, window, limits, ink):
-    """A Usage meter for one rate-limit window, or None when Claude Code sent no data for it."""
+def usage_meter(theme, window, limits, ink, hidden):
+    """A Usage meter for one rate-limit window, without the hidden Parts, or None when it has nothing to show."""
     used = (limits.get(window) or {}).get("used_percentage")
     if used is None:
         return None
@@ -127,7 +127,8 @@ def usage_meter(theme, window, limits, ink):
     if resets_at is not None:
         reset_time = format_time(labels["reset_format"], int(resets_at))
         parts["reset_time"] = painted(theme["reset_icon"] + reset_time, "reset_color")
-    return theme["between_parts"].join(parts[name] for name in theme["parts"] if name in parts)
+    shown = [parts[name] for name in theme["parts"] if name in parts and name not in hidden]
+    return theme["between_parts"].join(shown) if shown else None
 
 
 def bar_glyphs(bar, pct):
@@ -169,32 +170,42 @@ def context_counter(theme, context_window, ink):
     return ink.paint([(format_count(theme["number"], tokens), pick(theme["color"], tokens))])
 
 
-def segment(name, data, theme, now, ink, state):
-    """One Segment by its layout name (or, for custom text, its Theme text), or None when it has nothing to show."""
+def segment(name, data, theme, now, ink, state, hidden):
+    """One Segment by its layout name (or, for custom text, its Theme text), or None when it has nothing to show.
+
+    hidden: the Segments and Parts the Drop order has taken away; "text" stands for every custom-text Segment.
+    """
     if isinstance(name, dict):
-        return ink.text(name)
+        return None if "text" in hidden else ink.text(name)
+    if name in hidden:
+        return None
     if name == "mascot":
         look, since = mascot_look(theme["mascot"], data, state, now)
         return mascot(look, now - since, ink)
     if name == "context":
         return context_counter(theme["context"], data.get("context_window") or {}, ink)
-    return usage_meter(theme["usage"], name, data.get("rate_limits") or {}, ink)
+    return usage_meter(theme["usage"], name, data.get("rate_limits") or {}, ink, hidden)
 
 
-def group(layout, data, theme, now, ink, state):
+def group(layout, data, theme, now, ink, state, hidden):
     """A Group's Segments that have something to show, with its Separator between them."""
-    shown = [segment(name, data, theme, now, ink, state) for name in layout["segments"]]
+    shown = [segment(name, data, theme, now, ink, state, hidden) for name in layout["segments"]]
     return ink.text(layout["separator"]).join(s for s in shown if s is not None)
 
 
 def render(data, theme, now, columns, ink, state=None):
     """The left group, padding, then the right group ending margin columns before the terminal's edge.
 
+    When they don't fit, the Drop order's Parts and Segments go, one at a time, until they do (or none is left).
     state: what the hooks recorded for this session (see purrline.state), for the Mascot's Reactions.
     """
     layout = theme["layout"]
-    state = state or {}
-    left = group(layout["left"], data, theme, now, ink, state)
-    right = group(layout["right"], data, theme, now, ink, state)
-    padding = columns - layout["margin"] - visible_width(left) - visible_width(right)
+    state, hidden = state or {}, set()
+    for next_to_drop in layout["drop_order"] + [None]:
+        left = group(layout["left"], data, theme, now, ink, state, hidden)
+        right = group(layout["right"], data, theme, now, ink, state, hidden)
+        padding = columns - layout["margin"] - visible_width(left) - visible_width(right)
+        if padding >= layout["min_gap"] or next_to_drop is None:
+            break
+        hidden.add(next_to_drop)
     return left + " " * max(layout["min_gap"], padding) + right

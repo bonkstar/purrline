@@ -26,6 +26,10 @@ _Avoid_: settings (that is Claude Code's own file), options
 Drawing the line with no colour, ASCII only, or both, because the terminal can't show them or the user asked for it.
 _Avoid_: fallback mode, safe mode
 
+**ASCII overlay**:
+The part of a Theme that swaps its glyphs for ASCII ones when Unicode is off. Each layer's overlay (Default theme, Preset, Config) goes on right after that layer. It is written like the rest of a Theme, so it can change more than glyphs, but glyphs are what it is for.
+_Avoid_: ASCII theme, fallback glyphs
+
 **Minimal line**:
 What purrline shows when something breaks: only the usage percentages, in Plain mode.
 _Avoid_: emergency line, crash line

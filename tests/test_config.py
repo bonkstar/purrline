@@ -12,7 +12,9 @@ from purrline.clock import format_time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KITTY_FILE = os.path.join(ROOT, "presets", "kitty.json")
 with open(KITTY_FILE, encoding="utf-8") as f:
-    KITTY = json.load(f)
+    SHIPPED = json.load(f)
+# The Default theme as drawn with Unicode on: the kitty Preset, its ASCII overlay set aside.
+KITTY = {key: value for key, value in SHIPPED.items() if key != "ascii"}
 
 
 def kitty_with(change):
@@ -41,6 +43,52 @@ class StackTest(unittest.TestCase):
         self.assertEqual(config.resolve({"preset": "kitty"}), (KITTY, []))
 
 
+class AsciiOverlayTest(unittest.TestCase):
+    """Unicode off: each layer's ASCII overlay goes on right after that layer, never over a later layer's look."""
+
+    def resolve(self, given, unicode):
+        environ = {"LC_ALL": "en_US.UTF-8"} if unicode else {"LC_ALL": "C"}
+        with tempfile.TemporaryDirectory() as presets:
+            shutil.copy(KITTY_FILE, presets)
+            with open(os.path.join(presets, "plain.json"), "w", encoding="utf-8") as f:
+                json.dump({"mascot": {"frames": [{"text": "P"}]}, "ascii": {"mascot": {"frames": [{"text": "p"}]}}}, f)
+            return config.resolve(given, environ, presets_dir=presets)
+
+    def test_the_default_theme_has_an_ascii_stand_in_for_every_glyph(self):
+        self.assertEqual(self.resolve({}, unicode=True), (KITTY, []))
+        theme, warnings = self.resolve({}, unicode=False)
+        self.assertEqual(warnings, [])
+        self.assertTrue(json.dumps(theme, ensure_ascii=False).isascii(), theme)
+        self.assertEqual(theme["mascot"]["frames"][0], {"text": "(=^.w.^=)", "extra": "  ~"})
+
+    def test_each_layer_s_overlay_goes_on_right_after_it(self):
+        own_frames = {"mascot": {"frames": [{"text": "C"}]}}
+        cases = [
+            ({"preset": "plain"}, "P", "p"),
+            # An overlay is for its own layer's Frames, not the Config's.
+            (own_frames, "C", "C"),
+            (dict(own_frames, preset="plain"), "C", "C"),
+            (dict(own_frames, ascii={"mascot": {"frames": [{"text": "c"}]}}), "C", "c"),
+        ]
+        for given, in_unicode, in_ascii in cases:
+            for unicode, text in ((True, in_unicode), (False, in_ascii)):
+                with self.subTest(given=given, unicode=unicode):
+                    theme, warnings = self.resolve(given, unicode)
+                    self.assertEqual((theme["mascot"]["frames"], warnings), ([{"text": text}], []))
+                    # The Default theme's overlay still covers the Bar, which no layer above changed.
+                    self.assertEqual(theme["usage"]["bar"]["filled"], "◆" if unicode else "#")
+
+    def test_an_overlay_is_checked_whether_or_not_it_is_used(self):
+        given = {"unicode": "sometimes", "ascii": {"mascot": {"interval": "fast"}, "color": "never"}}
+        for unicode in (True, False):
+            with self.subTest(unicode=unicode):
+                theme, warnings = self.resolve(given, unicode)
+                self.assertEqual((theme["unicode"], theme["mascot"]["interval"]), ("auto", 1))
+                self.assertEqual(len(warnings), 3, warnings)
+                for name, warning in zip(("unicode", "ascii.mascot.interval", "ascii.color"), warnings):
+                    self.assertIn(name, warning)
+
+
 class ValidationTest(unittest.TestCase):
     def assertFallsBack(self, given, expected, *named):
         """given resolves to expected, with one warning per name in named, each naming its field."""
@@ -51,7 +99,7 @@ class ValidationTest(unittest.TestCase):
             self.assertIn(name, warning)
 
     def test_the_default_theme_passes_its_own_checks(self):
-        self.assertEqual(config.resolve(KITTY), (KITTY, []))
+        self.assertEqual(config.resolve(SHIPPED), (KITTY, []))
 
     def test_a_bad_value_falls_back_to_its_default_and_the_rest_is_kept(self):
         self.assertFallsBack(
@@ -257,9 +305,10 @@ class SchemaFileTest(unittest.TestCase):
         for where, part in named.items():
             with self.subTest(where=where):
                 self.assertTrue(part.get("description"))
-        for where in ("mascot.frames", "mascot.reactions", "usage.bar.length", "context.color", "layout.right.separator"):
+        for where in ("mascot.frames", "mascot.reactions", "usage.bar.length", "context.color", "layout.right.separator",
+                      "ascii.mascot.frames"):
             with self.subTest(where=where):
-                value = KITTY
+                value = SHIPPED
                 for key in where.split("."):
                     value = value[key]
                 self.assertEqual(named[where]["default"], value)

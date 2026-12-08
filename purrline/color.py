@@ -79,10 +79,10 @@ def pick(color, number):
 
 
 class Painter:
-    """Draws Theme colours as escape codes this terminal understands."""
+    """Draws Theme colours as escape codes this terminal understands, or none at all (Plain mode)."""
 
-    def __init__(self, truecolor):
-        self.truecolor = truecolor
+    def __init__(self, truecolor, color):
+        self.truecolor, self.color = truecolor, color
 
     def _escape(self, color):
         """A parsed colour's escape code; #rrggbb drops to the nearest 256 colour without truecolour."""
@@ -97,6 +97,8 @@ class Painter:
 
         A span starts with a reset when what the last one switched on would carry over into it.
         """
+        if not self.color:
+            return "".join(chunk for chunk, _ in spans)
         out, open_styles, open_color = [], [], None
         for chunk, theme_color in spans:
             styles, color = parse(theme_color)

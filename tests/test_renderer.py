@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,7 +40,7 @@ EMPTY_HOME = tempfile.mkdtemp()
 unittest.addModuleCleanup(shutil.rmtree, EMPTY_HOME)
 
 
-def run_purrline(args, stdin=b"", now=NOW, columns=120, env=None, config=None):
+def run_purrline(args, stdin=b"", now=NOW, columns=120, env=None, config=None, program=BIN):
     full_env = {
         "PATH": os.environ.get("PATH", ""), "TZ": "UTC", "PURRLINE_NOW": str(now),
         "HOME": EMPTY_HOME, "CLAUDE_CONFIG_DIR": os.path.join(EMPTY_HOME, ".claude"),
@@ -51,7 +52,7 @@ def run_purrline(args, stdin=b"", now=NOW, columns=120, env=None, config=None):
     full_env.update(env or {})
     full_env = {name: value for name, value in full_env.items() if value is not None}
     return subprocess.run(
-        [sys.executable, BIN] + args,
+        [sys.executable, program] + args,
         input=stdin,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -461,12 +462,215 @@ class LayoutTest(unittest.TestCase):
                 self.assertEqual(len(visible(render(data, columns=120))), 108)
 
     def test_narrow_terminal_keeps_a_two_space_gap(self):
-        line = visible(render(FULL, columns=40))
+        line = visible(render(FULL, columns=40, config={"layout": {"drop_order": []}}))
         self.assertIn("♪  5h", line)
 
     def test_without_columns_or_a_terminal_assumes_80(self):
         line = render({"context_window": {"total_input_tokens": 5}}, columns=None)
         self.assertEqual(len(visible(line)), 68)
+
+
+MASCOT = "(=^･ω･^=)  ♪"
+
+
+class DropOrderTest(unittest.TestCase):
+    """Too narrow a terminal: Parts and Segments go, in the Drop order, until the line fits."""
+
+    def test_the_default_drops_reset_times_bars_mascot_context_labels_then_percentages(self):
+        lines = {
+            88: MASCOT + "  " + "5h ◆◆◇◇◇◇ 37% ↻ 8:40 AM │ 7d ◆◆◆◆◇◇ 62% ↻ Fri 3:05 PM │ 106.6k",
+            87: MASCOT + " " * 25 + "5h ◆◆◇◇◇◇ 37% │ 7d ◆◆◆◆◇◇ 62% │ 106.6k",
+            63: MASCOT + " " * 15 + "5h 37% │ 7d 62% │ 106.6k",
+            49: " " * 13 + "5h 37% │ 7d 62% │ 106.6k",
+            37: " " * 10 + "5h 37% │ 7d 62%",
+            28: " " * 7 + "37% │ 62%",
+            22: " " * 10,
+        }
+        for columns, line in lines.items():
+            with self.subTest(columns=columns):
+                self.assertEqual(visible(render(FULL, columns=columns)), line)
+
+    def test_the_drop_order_is_configurable_and_what_it_leaves_out_stays(self):
+        config = {"layout": {"drop_order": ["seven_day"]}}
+        lines = {
+            60: MASCOT + " " * 4 + "5h ◆◆◇◇◇◇ 37% ↻ 8:40 AM │ 106.6k",
+            40: MASCOT + "  " + "5h ◆◆◇◇◇◇ 37% ↻ 8:40 AM │ 106.6k",
+        }
+        for columns, line in lines.items():
+            with self.subTest(columns=columns):
+                self.assertEqual(visible(render(FULL, columns=columns, config=config)), line)
+
+    def test_custom_text_drops_as_text(self):
+        config = {"layout": {"left": {"segments": ["mascot", {"text": "hi"}]}, "drop_order": ["text"]}}
+        self.assertEqual(visible(render({}, columns=30, config=config)), MASCOT + " " * 6)
+        self.assertEqual(visible(render({}, columns=40, config=config)), MASCOT + " │ hi" + " " * 11)
+
+
+class ColorSwitchTest(unittest.TestCase):
+    """color: auto leaves colour out when NO_COLOR is set or the terminal is dumb; always and never decide alone."""
+
+    def drawn(self, env, config=None):
+        return render(FULL, env=env, config=config)
+
+    def test_auto_draws_no_colour_codes_with_no_color_or_a_dumb_terminal(self):
+        for env in ({"NO_COLOR": "1"}, {"NO_COLOR": "yes"}, {"TERM": "dumb"}):
+            with self.subTest(env=env):
+                line = self.drawn(env)
+                self.assertNotIn("\033", line)
+                self.assertTrue(line.startswith(MASCOT + "  "), repr(line))
+
+    def test_auto_draws_colour_otherwise(self):
+        for env in ({}, {"NO_COLOR": ""}, {"TERM": "xterm-256color"}):
+            with self.subTest(env=env):
+                self.assertTrue(self.drawn(env).startswith(PINK + MASCOT + RESET), env)
+
+    def test_always_and_never_ignore_the_environment(self):
+        self.assertTrue(self.drawn({"NO_COLOR": "1", "TERM": "dumb"}, {"color": "always"}).startswith(PINK + MASCOT))
+        self.assertNotIn("\033", self.drawn({}, {"color": "never"}))
+
+
+class UnicodeSwitchTest(unittest.TestCase):
+    """unicode: auto draws the ASCII overlay when the locale isn't UTF-8; always and never decide alone."""
+
+    UNICODE = MASCOT + "  " + "5h ◆◆◇◇◇◇ 37% ↻ 8:40 AM │ 7d ◆◆◆◆◇◇ 62% ↻ Fri 3:05 PM │ 106.6k"
+    ASCII = "(=^.w.^=)  ~" + "  " + "5h ##---- 37% @ 8:40 AM | 7d ####-- 62% @ Fri 3:05 PM | 106.6k"
+
+    def drawn(self, env, config=None):
+        return visible(render(FULL, columns=88, env=env, config=config))
+
+    def test_auto_draws_ascii_when_the_locale_is_not_utf8(self):
+        for env in ({"LC_ALL": "C"}, {"LC_ALL": "POSIX"}, {"LC_ALL": "en_US.ISO-8859-1"}, {"LC_ALL": "C", "LANG": "en_US.UTF-8"}):
+            with self.subTest(env=env):
+                self.assertEqual(self.drawn(env), self.ASCII)
+
+    def test_auto_keeps_unicode_with_a_utf8_locale_or_none(self):
+        for env in ({}, {"LC_ALL": "en_US.UTF-8"}, {"LC_ALL": "C.utf8", "LANG": "C"}, {"LC_CTYPE": "de_DE.UTF-8"}):
+            with self.subTest(env=env):
+                self.assertEqual(self.drawn(env), self.UNICODE)
+
+    def test_always_and_never_ignore_the_locale(self):
+        self.assertEqual(self.drawn({"LC_ALL": "C"}, {"unicode": "always"}), self.UNICODE)
+        self.assertEqual(self.drawn({"LC_ALL": "en_US.UTF-8"}, {"unicode": "never"}), self.ASCII)
+        shown = run(["preview", "--config", config_file({"unicode": "never"}), "--reaction", "grumpy"])
+        self.assertTrue(visible(shown).startswith("(=^>_<^=)"), shown)
+        self.assertTrue(shown.isascii(), shown)
+
+
+class NeverCrashTest(unittest.TestCase):
+    """Whatever breaks, a line and exit 0: the Minimal line (only the usage percentages, in Plain mode), or an empty
+    line when even the theme files can't be read. Why goes to the warnings log, once."""
+
+    def drawn(self, stdin, program=BIN, env=None, config=None):
+        """The line from the first of two runs a second apart, and the warnings log after both."""
+        with tempfile.TemporaryDirectory() as folder:
+            results = [
+                run_purrline([], stdin=stdin, now=NOW + second, env=dict(env or {}, CLAUDE_CONFIG_DIR=folder),
+                             config=config, program=program)
+                for second in range(2)
+            ]
+            try:
+                with open(os.path.join(folder, "purrline", "warnings.log"), encoding="utf-8") as f:
+                    log = f.read()
+            except FileNotFoundError:
+                log = ""
+        for result in results:
+            self.assertEqual((result.returncode, result.stderr), (0, b""))
+        return results[0].stdout.decode("utf-8"), log
+
+    def test_a_failure_draws_the_minimal_line_with_the_percentages_it_can_read(self):
+        cases = [
+            ({"five_hour": {"used_percentage": "abc"}}, " " * 105 + "62%"),
+            ({"seven_day": {"used_percentage": [1]}}, " " * 105 + "37%"),
+            ({"context": "lots"}, " " * 99 + "37% | 62%"),
+        ]
+        for change, line in cases:
+            with self.subTest(change=change):
+                data = json.loads(json.dumps(FULL))
+                for key, value in change.items():
+                    if key == "context":
+                        data["context_window"]["total_input_tokens"] = value
+                    else:
+                        data["rate_limits"][key] = value
+                self.assertEqual(self.drawn(json.dumps(data).encode("utf-8"))[0], line + "\n")
+
+    def test_the_log_gets_the_failure_and_the_config_s_problems_in_one_entry_once(self):
+        data = json.loads(json.dumps(FULL))
+        data["context_window"]["total_input_tokens"] = "lots"
+        _, log = self.drawn(json.dumps(data).encode("utf-8"), config={"usage": {"label_color": "#fff"}})
+        self.assertEqual((log.count("Traceback"), log.count("usage.label_color")), (1, 1), log)
+        # Every line after the entry's time is indented, so the log's size cap keeps entries whole.
+        lines = log.splitlines()
+        self.assertTrue(all(line.startswith("  ") for line in lines[1:]), log)
+
+    def test_data_that_is_not_a_json_object_draws_an_empty_line(self):
+        for stdin in (b"not json", b"\xff\xfe", b"null", b"[1, 2]", b'{"rate_limits": "none"}'):
+            with self.subTest(stdin=stdin):
+                line, log = self.drawn(stdin)
+                self.assertEqual(line.strip(" "), "\n")
+                self.assertIn("Traceback", log)
+
+    def test_without_its_theme_files_it_draws_an_empty_line(self):
+        with tempfile.TemporaryDirectory() as copy:
+            for part in ("bin", "purrline"):
+                shutil.copytree(os.path.join(ROOT, part), os.path.join(copy, part), ignore=shutil.ignore_patterns("__pycache__"))
+            line, log = self.drawn(json.dumps(FULL).encode("utf-8"), program=os.path.join(copy, "bin", "purrline"))
+        self.assertEqual(line, "\n")
+        self.assertIn("kitty.json", log)
+
+    def test_a_config_nested_too_deep_to_read_gives_the_default_theme(self):
+        with tempfile.TemporaryDirectory() as folder:
+            deep = os.path.join(folder, "deep.json")
+            with open(deep, "w", encoding="utf-8") as f:
+                f.write("[" * 100000 + "]" * 100000)
+            line, log = self.drawn(json.dumps(FULL).encode("utf-8"), env={"PURRLINE_CONFIG": deep})
+        self.assertTrue(line.startswith(PINK + MASCOT), line)
+        self.assertIn("can't be read", log)
+
+    def test_a_clock_it_cant_read_still_draws_the_minimal_line(self):
+        # PURRLINE_NOW is only for tests and preview, but even a bad one mustn't stop the line.
+        line, log = self.drawn(json.dumps(FULL).encode("utf-8"), env={"PURRLINE_NOW": "soon"})
+        self.assertEqual(line, " " * 99 + "37% | 62%\n")
+        self.assertIn("Traceback", log)
+
+
+class SpeedTest(unittest.TestCase):
+    """The line reruns every second: a render, start to finish, takes well under 50 ms."""
+
+    def test_a_render_takes_under_50_ms(self):
+        stdin = json.dumps(FULL).encode("utf-8")
+        times = []
+        for _ in range(5):  # The best of five, so a busy moment on the machine doesn't count.
+            start = time.perf_counter()
+            run_purrline([], stdin=stdin)
+            times.append(time.perf_counter() - start)
+        self.assertLess(min(times), 0.05, times)
+
+
+class DisplayWidthTest(unittest.TestCase):
+    """Padding counts the columns the terminal draws: wide characters and emoji two, marks on a character none."""
+
+    def line_with(self, text):
+        layout = {"left": {"segments": [{"text": text}]}, "right": {"segments": [{"text": "|"}]}, "margin": 0, "min_gap": 1}
+        return render({}, columns=10, config={"layout": layout}).rstrip("\n")
+
+    def test_each_text_takes_the_columns_a_terminal_gives_it(self):
+        columns = {
+            "abc": 3,
+            "日本": 4,  # East Asian wide
+            "Ａ": 2,  # fullwidth
+            "ｱ": 1,  # halfwidth
+            "e\u0301": 1,  # e + combining accent
+            "a\u200bb": 2,  # zero-width space
+            "😀": 2,
+            "\u2764\ufe0f": 2,  # a symbol drawn as an emoji
+            "😀\ufe0f": 2,
+            "👍🏽": 2,  # skin tone
+            "👨\u200d👩\u200d👧": 2,  # joined into one emoji
+            "1\ufe0f\u20e3": 2,  # keycap
+        }
+        for text, width in columns.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.line_with(text), text + " " * (9 - width) + "|")
 
 
 class OriginalLineTest(unittest.TestCase):

@@ -4,18 +4,28 @@ import json
 import math
 import os
 import sys
+import time
 
 from purrline.clock import now
 from purrline.color import Painter
 from purrline.render import frame_clocks, mascot_look, reaction_look, render
-from purrline.terminal import truecolor, width
+from purrline.terminal import shows_color, truecolor, width
 from purrline import config, state
-from purrline.theme import read_json
+from purrline.theme import read_json, UNREADABLE
 
 # Made-up numbers for preview; it never shows real usage.
 SAMPLE_USED = {"five_hour": 42, "seven_day": 18}
 SAMPLE_RESETS_IN = {"five_hour": 2 * 3600 + 15 * 60, "seven_day": 3 * 86400 + 4 * 3600}
 SAMPLE_TOKENS = 87300
+
+# The Minimal line, drawn when something breaks: the Default theme showing only the usage percentages, in Plain
+# mode. No glyphs here: they come from the Default theme and its ASCII overlay (ADR 0003).
+MINIMAL = {
+    "color": "never",
+    "unicode": "never",
+    "layout": {"left": {"segments": []}, "right": {"segments": ["five_hour", "seven_day"]}},
+    "usage": {"parts": ["percentage"]},
+}
 
 
 def amount(text):
@@ -55,7 +65,7 @@ def _parse_preview(argv):
         # Kept apart from the file name: a file holding null is still a Config to check.
         try:
             args.given_config = read_json(args.config)
-        except (OSError, ValueError) as problem:
+        except UNREADABLE as problem:
             parser.error("can't read the Config %s (%s)" % (args.config, problem))
     return parser, args
 
@@ -79,7 +89,7 @@ def _draw(data, current, theme, columns=None, every_frame=False, recorded=None):
         # Reaction the numbers turn on.
         look, _ = mascot_look(theme["mascot"], data, {}, current)
         clocks = frame_clocks(look, current)
-    ink = Painter(truecolor())
+    ink = Painter(truecolor(os.environ), shows_color(theme["color"], os.environ))
     return [render(data, theme, clock, columns, ink, recorded) for clock in clocks]
 
 
@@ -94,23 +104,53 @@ def _showing_reaction(theme, name, parser):
 def preview(argv):
     parser, args = _parse_preview(argv)
     current = now()
-    theme, warnings = config.load(os.environ) if args.config is None else config.resolve(args.given_config)
+    theme, warnings = config.load(os.environ) if args.config is None else config.resolve(args.given_config, os.environ)
     if args.reaction is not None:
         theme = _showing_reaction(theme, args.reaction, parser)
     return _draw(_sample(args, current), current, theme, args.columns, args.frames), warnings
 
 
+def _readable_usage(data):
+    """Only the usage percentages that are numbers, whatever else came in."""
+    limits = data.get("rate_limits") if isinstance(data, dict) else None
+    used = {}
+    for window, limit in limits.items() if isinstance(limits, dict) else ():
+        percentage = limit.get("used_percentage") if isinstance(limit, dict) else None
+        if isinstance(percentage, (int, float)) and not isinstance(percentage, bool) and math.isfinite(percentage):
+            used[window] = {"used_percentage": percentage}
+    return {"rate_limits": used}
+
+
 def status_line():
-    """The line, and nothing else: Config problems go to the warnings log."""
-    theme, warnings = config.load(os.environ)
-    current = now()
+    """The line, and nothing else: problems go to the warnings log.
+
+    Whatever breaks, there is a line: the Minimal line, or an empty one when that breaks too (the Default
+    theme can't be read). The log is written once, at the end, everything in one entry: a second write
+    per run would never match the one before, and the log would grow every second.
+    """
+    current, data, warnings = int(time.time()), None, []
+    try:
+        data = json.loads(sys.stdin.buffer.read() or b"{}")
+        current = now()
+        theme, warnings = config.load(os.environ)
+        lines = _draw(data, current, theme, recorded=state.read(os.environ, data.get("session_id")))
+    except Exception:
+        import traceback  # Only here: loading it takes half of a normal run's time.
+
+        warnings = warnings + ["the line broke, so the Minimal line shows instead:\n" + traceback.format_exc().rstrip()]
+        try:
+            lines = _draw(_readable_usage(data), current, config.resolve(MINIMAL)[0])
+        except Exception:
+            import traceback
+
+            warnings.append("the Minimal line broke too, so the line is empty:\n" + traceback.format_exc().rstrip())
+            lines = [""]
     config.log_warnings(warnings, os.environ, current)
-    data = json.loads(sys.stdin.buffer.read() or b"{}")
-    return _draw(data, current, theme, recorded=state.read(os.environ, data.get("session_id"))), []
+    return lines
 
 
 def main(argv):
-    lines, warnings = preview(argv[1:]) if argv[:1] == ["preview"] else status_line()
+    lines, warnings = preview(argv[1:]) if argv[:1] == ["preview"] else (status_line(), [])
     sys.stdout.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
     sys.stdout.flush()
     # Under the line, for someone trying a Config with preview.

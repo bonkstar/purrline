@@ -6,6 +6,11 @@ PRESETS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 DEFAULT_PRESET = "kitty"
 
 
+# What read_json raises for a file it can't read: missing or locked (OSError), not JSON or not UTF-8 (ValueError),
+# nested too deep (RecursionError).
+UNREADABLE = (OSError, ValueError, RecursionError)
+
+
 def read_json(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)

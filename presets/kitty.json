@@ -1,5 +1,7 @@
 {
   "version": 1,
+  "color": "auto",
+  "unicode": "auto",
   "layout": {
     "left": {
       "segments": [
@@ -31,7 +33,15 @@
     },
     "min_gap": 2,
     "margin": 12,
-    "fallback_width": 80
+    "fallback_width": 80,
+    "drop_order": [
+      "reset_time",
+      "bar",
+      "mascot",
+      "context",
+      "label",
+      "percentage"
+    ]
   },
   "mascot": {
     "color": 218,
@@ -168,5 +178,103 @@
         "color": 218
       }
     ]
+  },
+  "ascii": {
+    "layout": {
+      "left": {
+        "separator": [
+          " ",
+          {
+            "text": "|",
+            "color": "bright_white"
+          },
+          " "
+        ]
+      },
+      "right": {
+        "separator": [
+          " ",
+          {
+            "text": "|",
+            "color": "bright_white"
+          },
+          " "
+        ]
+      }
+    },
+    "mascot": {
+      "frames": [
+        {
+          "text": "(=^.w.^=)",
+          "extra": "  ~"
+        },
+        {
+          "text": "(=^.w.^=)",
+          "extra": " ~ "
+        },
+        {
+          "text": "(=^-w-^=)",
+          "extra": " ~  "
+        },
+        {
+          "text": "(=^.w.^=)",
+          "extra": "  ~"
+        },
+        {
+          "text": "(=^.o.^=)",
+          "extra": " ~ "
+        },
+        {
+          "text": "(=^-o-^=)",
+          "extra": " z Z"
+        }
+      ],
+      "reactions": {
+        "grumpy": {
+          "frames": [
+            {
+              "text": "(=^>_<^=)"
+            }
+          ]
+        },
+        "sleepy": {
+          "frames": [
+            {
+              "text": "(=^-w-^=)",
+              "extra": " "
+            },
+            {
+              "text": "(=^-w-^=)",
+              "extra": " z"
+            },
+            {
+              "text": "(=^-w-^=)",
+              "extra": " z Z"
+            }
+          ]
+        },
+        "sweaty": {
+          "frames": [
+            {
+              "text": "(=^;w;^=)"
+            }
+          ]
+        },
+        "nervous": {
+          "frames": [
+            {
+              "text": "(=^OwO^=)"
+            }
+          ]
+        }
+      }
+    },
+    "usage": {
+      "bar": {
+        "filled": "#",
+        "empty": "-"
+      },
+      "reset_icon": "@ "
+    }
   }
 }

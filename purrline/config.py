@@ -6,7 +6,8 @@ import re
 from purrline import schema
 from purrline.clock import format_time
 from purrline.paths import folder
-from purrline.theme import DEFAULT_PRESET, PRESETS_DIR, load_preset, preset_names, read_json
+from purrline.terminal import shows_unicode
+from purrline.theme import DEFAULT_PRESET, PRESETS_DIR, load_preset, preset_names, read_json, UNREADABLE
 
 
 # Upgrades of older Configs, in memory: MIGRATIONS[n - 1] turns a version n Config into version n + 1.
@@ -33,21 +34,49 @@ def migrate(config, migrations, warnings):
     return dict(config, version=current)
 
 
-def resolve(config, presets_dir=PRESETS_DIR, migrations=MIGRATIONS):
+def resolve(config, environ=None, presets_dir=PRESETS_DIR, migrations=MIGRATIONS):
     """The Theme and the warnings: the Default theme, then the Preset the Config picks, then the Config.
 
     An older Config is upgraded first. Each layer is checked against the schema; a bad or unknown
-    value keeps the layer below's.
+    value keeps the layer below's. When Unicode is off (the unicode setting, and for auto the locale
+    in environ; none given, none set), each layer's ASCII overlay goes on right after that layer, so
+    it never covers a later layer's look: the kitty ASCII cat never replaces a Config's own Frames.
     """
-    theme, warnings = load_preset(DEFAULT_PRESET, presets_dir), []
+    theme, warnings = _stack(config, presets_dir, migrations, ascii=False)
+    if shows_unicode(theme["unicode"], environ or {}):
+        return theme, warnings
+    # Whether Unicode is on comes out of the stack itself, so in ASCII it is built a second time.
+    return _stack(config, presets_dir, migrations, ascii=True)
+
+
+def _stack(config, presets_dir, migrations, ascii):
+    """The layers, each over the one before, with their ASCII overlays when ascii; and the warnings."""
+    warnings = []
+    theme = _layer_over({}, load_preset(DEFAULT_PRESET, presets_dir), ascii, warnings)
     if isinstance(config, dict):
         config = migrate(config, migrations, warnings)
         preset = config.pop("preset", DEFAULT_PRESET)
         # The schema's "preset" field documents it; which names exist depends on the Presets folder.
         preset = schema.Choice(preset_names(presets_dir)).check(preset, DEFAULT_PRESET, "preset", warnings)
         if preset != DEFAULT_PRESET:
-            theme = schema.THEME.check(load_preset(preset, presets_dir), theme, "", warnings)
-    return schema.THEME.check(config, theme, "", warnings), warnings
+            theme = _layer_over(theme, load_preset(preset, presets_dir), ascii, warnings)
+    return _layer_over(theme, config, ascii, warnings), warnings
+
+
+def _layer_over(theme, layer, ascii, warnings):
+    """theme with layer checked over it, then the layer's own ASCII overlay when ascii.
+
+    The overlay is checked either way, so its warnings don't change with the locale.
+    """
+    overlay = schema.MISSING
+    if isinstance(layer, dict):
+        layer = dict(layer)
+        overlay = layer.pop("ascii", schema.MISSING)
+    theme = schema.THEME.check(layer, theme, "", warnings)
+    if overlay is schema.MISSING:
+        return theme
+    overlaid = schema.ASCII.check(overlay, theme, "ascii", warnings)
+    return overlaid if ascii else theme
 
 
 def load(environ):
@@ -57,10 +86,10 @@ def load(environ):
         config = read_json(config_path)
     except FileNotFoundError:
         config = {}
-    except (OSError, ValueError) as problem:
-        theme, _ = resolve({})
+    except UNREADABLE as problem:
+        theme, _ = resolve({}, environ)
         return theme, ["%s can't be read (%s); using the Default theme" % (config_path, problem)]
-    return resolve(config)
+    return resolve(config, environ)
 
 
 def log_warnings(warnings, environ, now):
@@ -79,7 +108,9 @@ def log_warnings(warnings, environ, now):
         seen = ""
     if seen == fingerprint:
         return
-    entry = format_time("%Y-%m-%d %H:%M:%S", now) + "\n" + "".join("  %s\n" % warning for warning in warnings)
+    # Every line after the time indented, a warning's own next lines (a traceback's) further.
+    lines = "".join("  %s\n" % warning.replace("\n", "\n    ") for warning in warnings)
+    entry = format_time("%Y-%m-%d %H:%M:%S", now) + "\n" + lines
     try:
         os.makedirs(where, exist_ok=True)
         if warnings:
