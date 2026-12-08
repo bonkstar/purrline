@@ -417,6 +417,174 @@
             }
           },
           "minItems": 1
+        },
+        "reactions": {
+          "description": "The Mascot's Reactions, by name: Frames shown instead of the Idle loop while their Trigger is on. Add one under a new name; set one to false to turn it off.",
+          "default": {
+            "grumpy": {
+              "priority": 40,
+              "trigger": "error",
+              "duration": 2,
+              "frames": [
+                {
+                  "text": "(=^ò_ó^=)"
+                }
+              ]
+            },
+            "sleepy": {
+              "priority": 30,
+              "trigger": "waiting",
+              "delay": 0,
+              "frames": [
+                {
+                  "text": "(=^-ω-^=)",
+                  "extra": " "
+                },
+                {
+                  "text": "(=^-ω-^=)",
+                  "extra": " z"
+                },
+                {
+                  "text": "(=^-ω-^=)",
+                  "extra": " z Z"
+                }
+              ]
+            },
+            "sweaty": {
+              "priority": 20,
+              "trigger": "high_context",
+              "threshold": 200000,
+              "frames": [
+                {
+                  "text": "(=^;ω;^=)"
+                }
+              ]
+            },
+            "nervous": {
+              "priority": 10,
+              "trigger": "high_usage",
+              "threshold": 75,
+              "window": "five_hour",
+              "frames": [
+                {
+                  "text": "(=^°ω°^=)"
+                }
+              ]
+            }
+          },
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "priority": {
+                    "description": "When several Reactions are on at once, the highest priority shows.",
+                    "type": "number"
+                  },
+                  "trigger": {
+                    "description": "What turns it on: error (a tool call failed, or a turn ended on an API error), waiting (Claude needs you: its turn ended or a permission prompt is open), high_context, high_usage.",
+                    "enum": [
+                      "error",
+                      "waiting",
+                      "high_context",
+                      "high_usage"
+                    ]
+                  },
+                  "frames": {
+                    "description": "Its Frames, in order, shown in turn like the Idle loop's.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "description": "The Mascot in this Frame.",
+                          "type": "string"
+                        },
+                        "extra": {
+                          "description": "A symbol drawn after it, like ♪.",
+                          "type": "string"
+                        },
+                        "duration": {
+                          "description": "Seconds this Frame stays, instead of the interval.",
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "minItems": 1
+                  },
+                  "color": {
+                    "description": "Its colour, and its Extras'. Left out: the Mascot's.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                      }
+                    ]
+                  },
+                  "extra_color": {
+                    "description": "Its Extras' own colour.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                      }
+                    ]
+                  },
+                  "duration": {
+                    "description": "error: seconds it shows after the Error.",
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "delay": {
+                    "description": "waiting: seconds Claude must have waited before it shows. Left out: none.",
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "threshold": {
+                    "description": "On at or above this. high_context: tokens in the context window, or a percentage like \"80%\" of what Claude Code allows before it compacts. high_usage: the Usage meter's percentage.",
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+(\\.[0-9]+)?%$"
+                      }
+                    ]
+                  },
+                  "window": {
+                    "description": "high_usage: the Usage meter it watches.",
+                    "enum": [
+                      "five_hour",
+                      "seven_day"
+                    ]
+                  }
+                }
+              },
+              {
+                "const": false,
+                "description": "Turns it off."
+              }
+            ]
+          }
         }
       }
     },

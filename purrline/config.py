@@ -5,6 +5,7 @@ import re
 
 from purrline import schema
 from purrline.clock import format_time
+from purrline.paths import folder
 from purrline.theme import DEFAULT_PRESET, PRESETS_DIR, load_preset, preset_names, read_json
 
 
@@ -15,12 +16,6 @@ MIGRATIONS = []
 LOG_LIMIT = 64 * 1024  # The warnings log's most bytes; the newest entries are kept.
 # Where a log entry starts: its time, on a line of its own (its warnings are indented).
 _ENTRY_START = re.compile(rb"\n(?=[^ ])")
-
-
-def folder(environ):
-    """purrline's folder: under CLAUDE_CONFIG_DIR when Claude Code's config lives elsewhere, else ~/.claude."""
-    claude = environ.get("CLAUDE_CONFIG_DIR") or os.path.join(environ.get("HOME") or os.path.expanduser("~"), ".claude")
-    return os.path.join(claude, "purrline")
 
 
 def path(environ):

@@ -18,21 +18,91 @@ def _frame_starts(theme):
 
 
 def mascot(theme, now, ink):
-    """The Idle loop, driven by the wall clock (stateless)."""
+    """The Mascot's Frames in turn, driven by the clock (stateless): the Idle loop, or a Reaction's look."""
     starts, total = _frame_starts(theme)
     into_loop = now % total
     frame = theme["frames"][max(i for i, start in enumerate(starts) if start <= into_loop)]
     extra = frame.get("extra", "")
     # The Extra takes the Mascot's colour unless the Theme gives it one: setting the Mascot's colour recolours all of it.
     extra_color = theme.get("extra_color", theme["color"])
-    if extra_color == theme["color"]:
+    if extra_color == theme["color"] or not extra:
         # One span, as the original line drew it.
         return ink.paint([(frame["text"] + extra, theme["color"])])
     return ink.paint([(frame["text"], theme["color"]), (extra, extra_color)])
 
 
-def idle_loop_clocks(theme, now):
-    """One clock reading per Frame, from the start of the Idle loop that now falls in."""
+def shown_percentage(used):
+    """A Usage meter's percentage as shown: rounded like printf's %.0f, as the original line did."""
+    return int("%.0f" % used)
+
+
+def _at_or_above(value, threshold):
+    """A count at or above the threshold. A number sent as text counts, as the Context counter reads it; no number doesn't."""
+    try:
+        return float(value) >= threshold
+    except (TypeError, ValueError):
+        return False
+
+
+def _trigger_since(reaction, data, state, now):
+    """When the Reaction's Trigger turned on (its Frames count from there), or None while it is off.
+
+    A condition (High context, High usage) has no start: its Frames follow the clock, like the Idle loop's.
+    Error and Waiting come from what the hooks recorded (state).
+    """
+    trigger, threshold = reaction["trigger"], reaction.get("threshold")
+    percentage = isinstance(threshold, str)
+    if percentage:
+        threshold = float(threshold[:-1])
+    if trigger == "high_context":
+        context = data.get("context_window") or {}
+        on = _at_or_above(context.get("used_percentage" if percentage else "total_input_tokens"), threshold)
+        return 0 if on else None
+    if trigger == "high_usage":
+        used = ((data.get("rate_limits") or {}).get(reaction["window"]) or {}).get("used_percentage")
+        return 0 if used is not None and shown_percentage(used) >= threshold else None
+    if trigger == "error":
+        happened = state.get("error")
+        return happened if happened is not None and 0 <= now - happened < reaction["duration"] else None
+    waiting = state.get("waiting")
+    if waiting is None:
+        return None
+    since = waiting + reaction.get("delay", 0)  # No delay given: none (the kitty Preset gives its own).
+    return since if now >= since else None
+
+
+def mascot_look(theme, data, state, now):
+    """The Mascot's look right now, and the time its Frames count from.
+
+    The highest-priority Reaction whose Trigger is on (the first given, on a tie), else the Idle loop.
+    """
+    best = None
+    for reaction in theme["reactions"].values():
+        since = _trigger_since(reaction, data, state, now)
+        if since is not None and (best is None or reaction["priority"] > best[0]["priority"]):
+            best = reaction, since
+    if best is None:
+        return theme, 0
+    reaction, since = best
+    return reaction_look(theme, reaction), since
+
+
+def reaction_look(theme, reaction):
+    """The Mascot's Theme with a Reaction's Frames, and its colours, in place of the Idle loop's.
+
+    A Reaction's colour covers its Extras too, unless it gives them their own.
+    """
+    look = dict(theme, frames=reaction["frames"])
+    if "color" in reaction:
+        look["color"] = reaction["color"]
+        look.pop("extra_color", None)
+    if "extra_color" in reaction:
+        look["extra_color"] = reaction["extra_color"]
+    return look
+
+
+def frame_clocks(theme, now):
+    """One clock reading per Frame of the Mascot's look, from the start of its loop that now falls in."""
     starts, total = _frame_starts(theme)
     return [now - now % total + start for start in starts]
 
@@ -44,8 +114,7 @@ def usage_meter(theme, window, limits, ink):
         return None
     resets_at = limits[window].get("resets_at")
     labels = theme["windows"][window]
-    # Rounded like printf's %.0f, as the original line did. Threshold colours follow this shown number.
-    pct = int("%.0f" % used)
+    pct = shown_percentage(used)  # Threshold colours follow the shown number.
 
     def painted(text, color_key):
         return ink.paint([(text, pick(theme[color_key], pct))])
@@ -100,27 +169,32 @@ def context_counter(theme, context_window, ink):
     return ink.paint([(format_count(theme["number"], tokens), pick(theme["color"], tokens))])
 
 
-def segment(name, data, theme, now, ink):
+def segment(name, data, theme, now, ink, state):
     """One Segment by its layout name (or, for custom text, its Theme text), or None when it has nothing to show."""
     if isinstance(name, dict):
         return ink.text(name)
     if name == "mascot":
-        return mascot(theme["mascot"], now, ink)
+        look, since = mascot_look(theme["mascot"], data, state, now)
+        return mascot(look, now - since, ink)
     if name == "context":
         return context_counter(theme["context"], data.get("context_window") or {}, ink)
     return usage_meter(theme["usage"], name, data.get("rate_limits") or {}, ink)
 
 
-def group(layout, data, theme, now, ink):
+def group(layout, data, theme, now, ink, state):
     """A Group's Segments that have something to show, with its Separator between them."""
-    shown = [segment(name, data, theme, now, ink) for name in layout["segments"]]
+    shown = [segment(name, data, theme, now, ink, state) for name in layout["segments"]]
     return ink.text(layout["separator"]).join(s for s in shown if s is not None)
 
 
-def render(data, theme, now, columns, ink):
-    """The left group, padding, then the right group ending margin columns before the terminal's edge."""
+def render(data, theme, now, columns, ink, state=None):
+    """The left group, padding, then the right group ending margin columns before the terminal's edge.
+
+    state: what the hooks recorded for this session (see purrline.state), for the Mascot's Reactions.
+    """
     layout = theme["layout"]
-    left = group(layout["left"], data, theme, now, ink)
-    right = group(layout["right"], data, theme, now, ink)
+    state = state or {}
+    left = group(layout["left"], data, theme, now, ink, state)
+    right = group(layout["right"], data, theme, now, ink, state)
     padding = columns - layout["margin"] - visible_width(left) - visible_width(right)
     return left + " " * max(layout["min_gap"], padding) + right

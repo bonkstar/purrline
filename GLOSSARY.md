@@ -110,6 +110,10 @@ _Avoid_: idle, asleep
 The Context counter is above the context warning threshold.
 _Avoid_: context full
 
+**Session state**:
+What the hooks recorded about one Claude Code session, for its Error and Waiting Reactions: when the last Error happened, and since when it has been Waiting.
+_Avoid_: state on its own (a Trigger is not a state)
+
 **High usage**:
 A Usage meter is above its warning threshold.
 _Avoid_: rate limited

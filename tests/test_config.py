@@ -125,6 +125,77 @@ class ValidationTest(unittest.TestCase):
         self.assertFallsBack([1, 2], KITTY, "Config")
 
 
+def reactions_with(given):
+    """The Reactions a Config with these mascot.reactions resolves to, and the warnings."""
+    theme, warnings = config.resolve({"mascot": {"reactions": given}})
+    return theme["mascot"]["reactions"], warnings
+
+
+KITTY_REACTIONS = KITTY["mascot"]["reactions"]
+
+
+class ReactionsTest(unittest.TestCase):
+    def test_a_config_changes_one_setting_of_a_reaction_and_keeps_the_rest(self):
+        reactions, warnings = reactions_with({"sweaty": {"threshold": "80%"}})
+        self.assertEqual(warnings, [])
+        self.assertEqual(reactions["sweaty"], dict(KITTY_REACTIONS["sweaty"], threshold="80%"))
+        self.assertEqual(reactions["grumpy"], KITTY_REACTIONS["grumpy"])
+
+    def test_a_config_adds_a_reaction_and_turns_one_off_with_false(self):
+        happy = {"priority": 5, "trigger": "high_usage", "threshold": "10%", "window": "seven_day",
+                 "frames": [{"text": "^_^"}], "color": "green"}
+        reactions, warnings = reactions_with({"happy": happy, "nervous": False})
+        self.assertEqual(warnings, [])
+        self.assertEqual(sorted(reactions), ["grumpy", "happy", "sleepy", "sweaty"])
+        self.assertEqual(reactions["happy"], happy)
+
+    def test_a_new_reaction_needs_a_priority_a_trigger_and_frames(self):
+        reactions, warnings = reactions_with({"happy": {"trigger": "waiting", "frames": [{"text": "^_^"}]}})
+        self.assertNotIn("happy", reactions)
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("mascot.reactions.happy", warnings[0])
+        self.assertIn("priority", warnings[0])
+
+    def test_each_trigger_needs_its_own_settings(self):
+        for trigger, given, needed in (
+            ("error", {}, "duration"),
+            ("high_context", {}, "threshold"),
+            ("high_usage", {"threshold": 50}, "window"),
+        ):
+            with self.subTest(trigger=trigger):
+                reaction = dict(given, priority=1, trigger=trigger, frames=[{"text": "x"}])
+                reactions, warnings = reactions_with({"new": reaction})
+                self.assertNotIn("new", reactions)
+                self.assertEqual(len(warnings), 1, warnings)
+                self.assertIn(needed, warnings[0])
+        reactions, warnings = reactions_with({"new": {"priority": 1, "trigger": "waiting", "frames": [{"text": "x"}]}})
+        self.assertEqual((reactions["new"]["trigger"], warnings), ("waiting", []))
+
+    def test_a_bad_setting_keeps_the_reaction_s_default(self):
+        given = {
+            "sweaty": {"threshold": "lots", "priority": "high"},
+            "grumpy": {"trigger": "sad", "duration": -1},
+            "sleepy": {"frames": []},
+            "nervous": {"threshold": "120%", "window": "month"},
+        }
+        reactions, warnings = reactions_with(given)
+        self.assertEqual(reactions, KITTY_REACTIONS)
+        named = ["sweaty.threshold", "sweaty.priority", "grumpy.trigger", "grumpy.duration", "sleepy.frames",
+                 "nervous.threshold", "nervous.window"]
+        self.assertEqual(len(warnings), len(named), warnings)
+        for name, warning in zip(named, warnings):
+            self.assertIn("mascot.reactions." + name, warning)
+
+    def test_a_threshold_is_a_number_or_a_percentage_in_quotes(self):
+        for threshold in (0, 150000, 75.5, "80%", "0%", "100%", "12.5%"):
+            with self.subTest(threshold=threshold):
+                self.assertEqual(reactions_with({"sweaty": {"threshold": threshold}})[1], [])
+        for threshold in (-1, "80", "%", "101%", "-5%", True, None):
+            with self.subTest(threshold=threshold):
+                reactions, warnings = reactions_with({"sweaty": {"threshold": threshold}})
+                self.assertEqual((reactions, len(warnings)), (KITTY_REACTIONS, 1), warnings)
+
+
 def renamed(settings, old, new):
     return {(new if key == old else key): value for key, value in settings.items()}
 
@@ -166,8 +237,10 @@ def properties(schema_part, where=""):
     for key, part in schema_part.get("properties", {}).items():
         yield where + key, part
         yield from properties(part, where + key + ".")
-    for part in schema_part.get("anyOf", []) + ([schema_part["items"]] if "items" in schema_part else []):
-        yield from properties(part, where)
+    named = schema_part.get("additionalProperties")
+    for part in schema_part.get("anyOf", []) + [schema_part.get("items"), named]:
+        if isinstance(part, dict):
+            yield from properties(part, where + ("*." if part is named else ""))
 
 
 class SchemaFileTest(unittest.TestCase):
@@ -184,7 +257,7 @@ class SchemaFileTest(unittest.TestCase):
         for where, part in named.items():
             with self.subTest(where=where):
                 self.assertTrue(part.get("description"))
-        for where in ("mascot.frames", "usage.bar.length", "context.color", "layout.right.separator"):
+        for where in ("mascot.frames", "mascot.reactions", "usage.bar.length", "context.color", "layout.right.separator"):
             with self.subTest(where=where):
                 value = KITTY
                 for key in where.split("."):

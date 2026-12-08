@@ -7,6 +7,7 @@ files (ADR 0003).
 """
 import json
 import math
+import re
 
 from purrline import color
 from purrline.theme import DEFAULT_PRESET, load_preset, preset_names
@@ -157,6 +158,21 @@ class Color(Field):
         return {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 255}, {"type": "string", "pattern": color.PATTERN}]}
 
 
+class Percentage(Field):
+    """A percentage in quotes, like "80%", from 0 to 100."""
+
+    kind = 'a percentage from "0%" to "100%"'
+    types = (str,)
+    PATTERN = r"^[0-9]+(\.[0-9]+)?%$"
+
+    def problem(self, value):
+        fits = isinstance(value, str) and re.match(self.PATTERN, value) and float(value[:-1]) <= 100
+        return None if fits else _not(value, self.kind)
+
+    def shape(self):
+        return {"type": "string", "pattern": self.PATTERN}
+
+
 class Object(Field):
     """Named settings. Those the Config leaves out keep their defaults; required ones must be there."""
 
@@ -205,6 +221,56 @@ class Object(Field):
         if self.required:
             out["required"] = list(self.required)
         return out
+
+
+class Named(Field):
+    """Settings under names the Config picks, each checked as item. A name set to false is turned off."""
+
+    kind = "a set of named settings in { }"
+    types = (dict,)
+
+    def __init__(self, item, about=""):
+        super().__init__(about)
+        self.item = item
+
+    def check(self, value, default, where, warnings):
+        if not isinstance(value, dict):
+            _warn(warnings, where, self.problem(value), default)
+            return default
+        out = dict(default) if isinstance(default, dict) else {}
+        for name, item in value.items():
+            path = "%s.%s" % (where, name)
+            checked = MISSING if item is False else self.item.check(item, out.get(name, MISSING), path, warnings)
+            if checked is MISSING:
+                out.pop(name, None)
+            else:
+                out[name] = checked
+        return out
+
+    def shape(self):
+        return {"type": "object", "additionalProperties": {"anyOf": [
+            self.item.describe(), {"const": False, "description": "Turns it off."},
+        ]}}
+
+
+class Reaction(Object):
+    """A Reaction: what every one has, and the settings its Trigger needs, checked once laid over its default."""
+
+    NEEDS = {"error": ("duration",), "waiting": (), "high_context": ("threshold",), "high_usage": ("threshold", "window")}
+
+    def check(self, value, default, where, warnings):
+        out = super().check(value, default, where, warnings)
+        if out is default:
+            return out
+        needed = [key for key in self.NEEDS[out["trigger"]] if key not in out]
+        if needed:
+            _warn(warnings, where, "the %s Trigger needs %s" % (out["trigger"], " and ".join(needed)), default)
+            return default
+        return out
+
+    def shape(self):
+        # No required list: a Config may change one setting of a Reaction the Preset already has.
+        return {"type": "object", "additionalProperties": False}
 
 
 class List(Field):
@@ -285,6 +351,14 @@ def _numbered(about):
     )
 
 
+def _frames(about):
+    return List(Object({
+        "text": Text("The Mascot in this Frame."),
+        "extra": Text("A symbol drawn after it, like ♪."),
+        "duration": Number("Seconds this Frame stays, instead of the interval.", low=0),
+    }, required=("text",)), at_least=1, about=about)
+
+
 _CUSTOM_TEXT = Object(
     {"text": Text("The text."), "color": Color("Its colour. Left out: the terminal's own.")},
     required=("text",),
@@ -335,11 +409,29 @@ THEME = Object({
             "Seconds each Frame stays unless it has its own duration. Rounded to whole seconds: Claude Code redraws once a second.",
             low=0,
         ),
-        "frames": List(Object({
-            "text": Text("The Mascot in this Frame."),
-            "extra": Text("A symbol drawn after it, like ♪."),
-            "duration": Number("Seconds this Frame stays, instead of the interval.", low=0),
-        }, required=("text",)), at_least=1, about="The Idle loop: its Frames, in order."),
+        "frames": _frames("The Idle loop: its Frames, in order."),
+        "reactions": Named(Reaction({
+            "priority": Number("When several Reactions are on at once, the highest priority shows."),
+            "trigger": Choice(
+                tuple(Reaction.NEEDS),
+                about="What turns it on: error (a tool call failed, or a turn ended on an API error), waiting"
+                " (Claude needs you: its turn ended or a permission prompt is open), high_context, high_usage.",
+            ),
+            "frames": _frames("Its Frames, in order, shown in turn like the Idle loop's."),
+            "color": Color("Its colour, and its Extras'. Left out: the Mascot's."),
+            "extra_color": Color("Its Extras' own colour."),
+            "duration": Number("error: seconds it shows after the Error.", low=0),
+            "delay": Number("waiting: seconds Claude must have waited before it shows. Left out: none.", low=0),
+            "threshold": AnyOf(
+                Number(low=0), Percentage(),
+                about="On at or above this. high_context: tokens in the context window, or a percentage like"
+                ' "80%" of what Claude Code allows before it compacts. high_usage: the Usage meter\'s percentage.',
+            ),
+            "window": Choice(("five_hour", "seven_day"), about="high_usage: the Usage meter it watches."),
+        }, required=("priority", "trigger", "frames")), about=(
+            "The Mascot's Reactions, by name: Frames shown instead of the Idle loop while their Trigger is on."
+            " Add one under a new name; set one to false to turn it off."
+        )),
     }, about="The animated text character."),
     "usage": Object({
         "parts": List(

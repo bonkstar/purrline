@@ -470,7 +470,12 @@ class LayoutTest(unittest.TestCase):
 
 
 class OriginalLineTest(unittest.TestCase):
-    """Same output as the original bash status line, byte for byte (see fixtures/README.md)."""
+    """Same output as the original bash status line, byte for byte (see fixtures/README.md).
+
+    The original had no Reactions, so they are turned off here (high and context-only would make the cat react).
+    """
+
+    NO_REACTIONS = {"mascot": {"reactions": {name: False for name in ("grumpy", "sleepy", "sweaty", "nervous")}}}
 
     CLOCK = {"full": 0, "high": 1, "low": 2, "no-reset-times": 3, "week-and-context": 4,
              "context-only": 5, "empty": 6}
@@ -482,7 +487,7 @@ class OriginalLineTest(unittest.TestCase):
                     data = json.load(f)
                 with open(os.path.join(FIXTURES, name + ".expected"), encoding="utf-8", newline="") as f:
                     expected = f.read()
-                self.assertEqual(render(data, now=NOW + second, columns=120), expected)
+                self.assertEqual(render(data, now=NOW + second, columns=120, config=self.NO_REACTIONS), expected)
 
 
 class PreviewTest(unittest.TestCase):

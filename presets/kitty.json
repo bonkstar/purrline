@@ -61,7 +61,59 @@
         "text": "(=^-ｪ-^=)",
         "extra": " z Z"
       }
-    ]
+    ],
+    "reactions": {
+      "grumpy": {
+        "priority": 40,
+        "trigger": "error",
+        "duration": 2,
+        "frames": [
+          {
+            "text": "(=^ò_ó^=)"
+          }
+        ]
+      },
+      "sleepy": {
+        "priority": 30,
+        "trigger": "waiting",
+        "delay": 0,
+        "frames": [
+          {
+            "text": "(=^-ω-^=)",
+            "extra": " "
+          },
+          {
+            "text": "(=^-ω-^=)",
+            "extra": " z"
+          },
+          {
+            "text": "(=^-ω-^=)",
+            "extra": " z Z"
+          }
+        ]
+      },
+      "sweaty": {
+        "priority": 20,
+        "trigger": "high_context",
+        "threshold": 200000,
+        "frames": [
+          {
+            "text": "(=^;ω;^=)"
+          }
+        ]
+      },
+      "nervous": {
+        "priority": 10,
+        "trigger": "high_usage",
+        "threshold": 75,
+        "window": "five_hour",
+        "frames": [
+          {
+            "text": "(=^°ω°^=)"
+          }
+        ]
+      }
+    }
   },
   "usage": {
     "parts": [
