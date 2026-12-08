@@ -1,0 +1,115 @@
+# purrline
+
+A Claude Code status line: an animated text mascot plus usage meters, whose whole look comes from a theme.
+
+## Language
+
+### Look
+
+**Theme**:
+The complete set of look settings: glyphs, colours, strings, timings, counts, thresholds and layout.
+_Avoid_: skin, style
+
+**Preset**:
+A named Theme shipped with purrline. The kitty Preset is the Default theme.
+_Avoid_: built-in theme, template
+
+**Default theme**:
+The look you get with no Config at all: the original kitty status line.
+_Avoid_: base theme
+
+**Config**:
+The user's own file. It picks a Preset and overrides any part of it.
+_Avoid_: settings (that is Claude Code's own file), options
+
+**Plain mode**:
+Drawing the line with no colour, ASCII only, or both, because the terminal can't show them or the user asked for it.
+_Avoid_: fallback mode, safe mode
+
+**Minimal line**:
+What purrline shows when something breaks: only the usage percentages, in Plain mode.
+_Avoid_: emergency line, crash line
+
+### Line
+
+**Status line**:
+The single row Claude Code shows under the prompt, which purrline fills.
+_Avoid_: status bar, footer
+
+**Segment**:
+One block of the Status line: the Mascot, a Usage meter, the Context counter, or custom text.
+_Avoid_: widget, module, component, element
+
+**Part**:
+A piece of a Segment that can be hidden on its own, such as a Usage meter's label, Bar, percentage or Reset time.
+_Avoid_: sub-segment, field
+
+**Separator**:
+The text drawn between two Segments.
+_Avoid_: divider, delimiter
+
+**Group**:
+The left or the right side of the Status line: the Segments drawn there, in order, with Separators between them.
+_Avoid_: side, column
+
+**Usage meter**:
+A Segment showing how much of a rate-limit window (5 hours or 7 days) is used.
+_Avoid_: usage segment, limit bar
+
+**Bar**:
+The row of glyphs inside a Usage meter that fills up with the percentage.
+_Avoid_: progress bar, gauge
+
+**Reset time**:
+When a rate-limit window starts over.
+_Avoid_: refresh time, renewal
+
+**Context counter**:
+A Segment showing how many tokens are in the current context window right now.
+_Avoid_: token counter (sounds like a running total)
+
+**Drop order**:
+The order in which Segments and Parts disappear when the terminal is too narrow.
+_Avoid_: priority (that word belongs to Reactions)
+
+### Mascot
+
+**Mascot**:
+The animated text character on the Status line. A cat by default, but any text.
+_Avoid_: kitty (only the default Mascot), avatar, pet
+
+**Frame**:
+One picture of the Mascot: its text, an optional Extra, and an optional duration.
+_Avoid_: sprite, step
+
+**Extra**:
+An optional symbol drawn beside a Frame, like ♫.
+_Avoid_: decoration, suffix, note
+
+**Idle loop**:
+The Frames the Mascot cycles through when no Reaction is active.
+_Avoid_: default animation, idle state
+
+**Reaction**:
+A set of Frames the Mascot shows instead of the Idle loop while its Trigger is active. Reactions are ranked by priority; the highest active one wins.
+_Avoid_: mood, emotion, state
+
+**Trigger**:
+The condition that turns a Reaction on. Either an event that lasts a set time (Error) or a condition that lasts while it is true (Waiting, High context, High usage).
+_Avoid_: state, condition
+
+**Error**:
+A tool call that failed, or a turn that ended on an API error. An interruption by the user is not an Error.
+_Avoid_: failure, crash
+
+**Waiting**:
+Claude's turn has ended or a permission prompt is open, so Claude needs the user.
+_Avoid_: idle, asleep
+
+**High context**:
+The Context counter is above the context warning threshold.
+_Avoid_: context full
+
+**High usage**:
+A Usage meter is above its warning threshold.
+_Avoid_: rate limited

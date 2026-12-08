@@ -1,0 +1,8 @@
+# Local build workflow (not part of the plugin)
+.scratch/
+.claude/
+CLAUDE.md
+
+# Python
+__pycache__/
+*.pyc

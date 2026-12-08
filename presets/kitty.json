@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "layout": {
+    "left": [
+      "mascot"
+    ],
+    "right": [
+      "five_hour",
+      "seven_day",
+      "context"
+    ],
+    "separator": [
+      " ",
+      {
+        "text": "│",
+        "color": "bright_white"
+      },
+      " "
+    ],
+    "min_gap": 2,
+    "margin": 12,
+    "fallback_width": 80
+  },
+  "mascot": {
+    "color": 218,
+    "interval": 1,
+    "frames": [
+      {
+        "text": "(=^･ω･^=)",
+        "extra": "  ♪"
+      },
+      {
+        "text": "(=^･ω･^=)",
+        "extra": " ♪ "
+      },
+      {
+        "text": "(=^-ω-^=)",
+        "extra": " ♫  "
+      },
+      {
+        "text": "(=^･ω･^=)",
+        "extra": "  ♫"
+      },
+      {
+        "text": "(=^･ｪ･^=)",
+        "extra": " ♪ "
+      },
+      {
+        "text": "(=^-ｪ-^=)",
+        "extra": " z Z"
+      }
+    ]
+  },
+  "usage": {
+    "between_parts": " ",
+    "label_color": "bright_white",
+    "percent_suffix": "%",
+    "percent_color": "bright_white",
+    "bar": {
+      "length": 6,
+      "filled": "◆",
+      "empty": "◇",
+      "filled_color": 117,
+      "empty_color": 218
+    },
+    "reset_icon": "↻ ",
+    "reset_color": 218,
+    "windows": {
+      "five_hour": {
+        "label": "5h",
+        "reset_format": "%-I:%M %p"
+      },
+      "seven_day": {
+        "label": "7d",
+        "reset_format": "%a %-I:%M %p"
+      }
+    }
+  },
+  "context": {
+    "number": {
+      "from": 1000,
+      "divide_by": 1000,
+      "decimals": 1,
+      "point": ".",
+      "suffix": "k"
+    },
+    "colors": [
+      {
+        "up_to": 99999,
+        "color": 117
+      },
+      {
+        "up_to": 200000,
+        "color": "bright_white"
+      },
+      {
+        "color": 218
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "rate_limits": {
+    "five_hour": {
+      "used_percentage": 12.5
+    },
+    "seven_day": {
+      "used_percentage": 13.5
+    }
+  },
+  "context_window": {
+    "total_input_tokens": 99999
+  }
+}
