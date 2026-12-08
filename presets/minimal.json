@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "layout": {
+    "left": {
+      "segments": [],
+      "separator": " · "
+    },
+    "right": {
+      "separator": " · "
+    }
+  },
+  "mascot": {
+    "color": ""
+  },
+  "usage": {
+    "parts": [
+      "label",
+      "percentage"
+    ],
+    "label_color": "",
+    "percent_color": "",
+    "reset_color": "",
+    "bar": {
+      "filled_color": "",
+      "empty_color": ""
+    }
+  },
+  "context": {
+    "color": ""
+  },
+  "ascii": {
+    "layout": {
+      "left": {
+        "separator": " | "
+      },
+      "right": {
+        "separator": " | "
+      }
+    }
+  }
+}

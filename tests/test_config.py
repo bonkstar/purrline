@@ -312,7 +312,7 @@ class SchemaFileTest(unittest.TestCase):
                 for key in where.split("."):
                     value = value[key]
                 self.assertEqual(named[where]["default"], value)
-        self.assertEqual(named["preset"]["enum"], ["kitty"])
+        self.assertEqual(named["preset"]["enum"], ["classic", "kitty", "minimal"])
 
 
 class LogTest(unittest.TestCase):
@@ -343,13 +343,13 @@ class LogTest(unittest.TestCase):
 
 
 class FileTest(unittest.TestCase):
-    def load(self, text):
+    def load(self, text, forced_preset=None):
         with tempfile.TemporaryDirectory() as folder:
             os.makedirs(os.path.join(folder, "purrline"))
             if text is not None:
                 with open(os.path.join(folder, "purrline", "config.json"), "w", encoding="utf-8") as f:
                     f.write(text)
-            return config.load({"CLAUDE_CONFIG_DIR": folder})
+            return config.load({"CLAUDE_CONFIG_DIR": folder}, forced_preset=forced_preset)
 
     def test_no_config_file_gives_the_default_theme_quietly(self):
         self.assertEqual(self.load(None), (KITTY, []))
@@ -364,6 +364,11 @@ class FileTest(unittest.TestCase):
         self.assertEqual(theme, KITTY)
         self.assertEqual(len(warnings), 1)
         self.assertIn("config.json", warnings[0])
+
+    def test_an_unreadable_config_under_preview_preset_names_that_preset(self):
+        theme, warnings = self.load('{"mascot": ', forced_preset="classic")
+        self.assertEqual(theme["mascot"]["frames"][0]["text"], "=^.^=")
+        self.assertTrue(warnings[0].endswith("; using the classic Preset"), warnings)
 
 
 if __name__ == "__main__":

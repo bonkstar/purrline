@@ -115,13 +115,14 @@ def usage_meter(theme, window, limits, ink, hidden):
     resets_at = limits[window].get("resets_at")
     labels = theme["windows"][window]
     pct = shown_percentage(used)  # Threshold colours follow the shown number.
+    bar = theme["bar"]
 
     def painted(text, color_key):
         return ink.paint([(text, pick(theme[color_key], pct))])
 
     parts = {
         "label": painted(labels["label"], "label_color"),
-        "bar": ink.paint(bar_glyphs(theme["bar"], pct)),
+        "bar": ink.text(bar["start"]) + ink.paint(bar_glyphs(bar, pct)) + ink.text(bar["end"]),
         "percentage": painted(str(pct) + theme["percent_suffix"], "percent_color"),
     }
     if resets_at is not None:

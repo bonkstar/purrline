@@ -34,32 +34,37 @@ def migrate(config, migrations, warnings):
     return dict(config, version=current)
 
 
-def resolve(config, environ=None, presets_dir=PRESETS_DIR, migrations=MIGRATIONS):
-    """The Theme and the warnings: the Default theme, then the Preset the Config picks, then the Config.
+def resolve(config, environ=None, presets_dir=PRESETS_DIR, migrations=MIGRATIONS, forced_preset=None):
+    """The Theme and the warnings: the Default theme, then the Preset the Config picks (or forced_preset), then the Config.
 
     An older Config is upgraded first. Each layer is checked against the schema; a bad or unknown
     value keeps the layer below's. When Unicode is off (the unicode setting, and for auto the locale
     in environ; none given, none set), each layer's ASCII overlay goes on right after that layer, so
     it never covers a later layer's look: the kitty ASCII cat never replaces a Config's own Frames.
     """
-    theme, warnings = _stack(config, presets_dir, migrations, ascii=False)
+    theme, warnings = _stack(config, presets_dir, migrations, forced_preset, ascii=False)
     if shows_unicode(theme["unicode"], environ or {}):
         return theme, warnings
     # Whether Unicode is on comes out of the stack itself, so in ASCII it is built a second time.
-    return _stack(config, presets_dir, migrations, ascii=True)
+    return _stack(config, presets_dir, migrations, forced_preset, ascii=True)
 
 
-def _stack(config, presets_dir, migrations, ascii):
-    """The layers, each over the one before, with their ASCII overlays when ascii; and the warnings."""
+def _stack(config, presets_dir, migrations, forced_preset, ascii):
+    """The layers, each over the one before, with their ASCII overlays when ascii; and the warnings.
+
+    forced_preset, when given, is the Preset whatever the Config picks (preview --preset), checked by the caller.
+    """
     warnings = []
     theme = _layer_over({}, load_preset(DEFAULT_PRESET, presets_dir), ascii, warnings)
+    picked = DEFAULT_PRESET
     if isinstance(config, dict):
         config = migrate(config, migrations, warnings)
-        preset = config.pop("preset", DEFAULT_PRESET)
+        picked = config.pop("preset", DEFAULT_PRESET)
         # The schema's "preset" field documents it; which names exist depends on the Presets folder.
-        preset = schema.Choice(preset_names(presets_dir)).check(preset, DEFAULT_PRESET, "preset", warnings)
-        if preset != DEFAULT_PRESET:
-            theme = _layer_over(theme, load_preset(preset, presets_dir), ascii, warnings)
+        picked = schema.Choice(preset_names(presets_dir)).check(picked, DEFAULT_PRESET, "preset", warnings)
+    picked = forced_preset or picked
+    if picked != DEFAULT_PRESET:
+        theme = _layer_over(theme, load_preset(picked, presets_dir), ascii, warnings)
     return _layer_over(theme, config, ascii, warnings), warnings
 
 
@@ -79,17 +84,21 @@ def _layer_over(theme, layer, ascii, warnings):
     return overlaid if ascii else theme
 
 
-def load(environ):
-    """The Theme from the user's own Config, and the warnings about it. No Config file: the Default theme."""
+def load(environ, forced_preset=None):
+    """The Theme from the user's own Config, and the warnings about it. No Config file: the Default theme.
+
+    forced_preset, when given, is the Preset under it whatever the Config picks (see resolve).
+    """
     config_path = path(environ)
     try:
         config = read_json(config_path)
     except FileNotFoundError:
         config = {}
     except UNREADABLE as problem:
-        theme, _ = resolve({}, environ)
-        return theme, ["%s can't be read (%s); using the Default theme" % (config_path, problem)]
-    return resolve(config, environ)
+        theme, _ = resolve({}, environ, forced_preset=forced_preset)
+        instead = "the %s Preset" % forced_preset if forced_preset else "the Default theme"
+        return theme, ["%s can't be read (%s); using %s" % (config_path, problem, instead)]
+    return resolve(config, environ, forced_preset=forced_preset)
 
 
 def log_warnings(warnings, environ, now):

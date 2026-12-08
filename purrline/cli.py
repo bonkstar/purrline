@@ -11,7 +11,7 @@ from purrline.color import Painter
 from purrline.render import frame_clocks, mascot_look, reaction_look, render
 from purrline.terminal import shows_color, truecolor, width
 from purrline import config, state
-from purrline.theme import read_json, UNREADABLE
+from purrline.theme import preset_names, read_json, UNREADABLE
 
 # Made-up numbers for preview; it never shows real usage.
 SAMPLE_USED = {"five_hour": 42, "seven_day": 18}
@@ -59,8 +59,11 @@ def _parse_preview(argv):
     parser.add_argument("--columns", type=columns, metavar="N", help="terminal width (default: this terminal's)")
     parser.add_argument("--frames", action="store_true", help="one line per Frame of the Mascot's look (the Idle loop, or the Reaction shown)")
     parser.add_argument("--config", metavar="FILE", help="draw with this Config instead of your own")
+    parser.add_argument("--preset", metavar="NAME", help="draw with the Preset called NAME under the Config")
     parser.add_argument("--reaction", metavar="NAME", help="show the Mascot's Reaction called NAME, whatever the numbers")
     args = parser.parse_args(argv)
+    if args.preset is not None and args.preset not in preset_names():
+        parser.error("argument --preset: no Preset called %r (there are: %s)" % (args.preset, ", ".join(preset_names())))
     if args.config is not None:
         # Kept apart from the file name: a file holding null is still a Config to check.
         try:
@@ -104,7 +107,10 @@ def _showing_reaction(theme, name, parser):
 def preview(argv):
     parser, args = _parse_preview(argv)
     current = now()
-    theme, warnings = config.load(os.environ) if args.config is None else config.resolve(args.given_config, os.environ)
+    if args.config is None:
+        theme, warnings = config.load(os.environ, forced_preset=args.preset)
+    else:
+        theme, warnings = config.resolve(args.given_config, os.environ, forced_preset=args.preset)
     if args.reaction is not None:
         theme = _showing_reaction(theme, args.reaction, parser)
     return _draw(_sample(args, current), current, theme, args.columns, args.frames), warnings

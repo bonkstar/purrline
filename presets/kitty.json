@@ -142,7 +142,9 @@
       "empty": "◇",
       "partial": [],
       "filled_color": 117,
-      "empty_color": 218
+      "empty_color": 218,
+      "start": "",
+      "end": ""
     },
     "reset_icon": "↻ ",
     "reset_color": 218,

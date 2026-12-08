@@ -400,6 +400,10 @@ class BarConfigTest(unittest.TestCase):
             with self.subTest(pct=pct):
                 self.assertEqual(self.bar_at(pct, eighths), drawn)
 
+    def test_text_before_and_after_the_bar(self):
+        ends = {"length": 8, "filled": "#", "empty": "-", "start": "[", "end": {"text": "]", "color": "green"}}
+        self.assertEqual(self.bar_at(50, ends), "[####----" + GREEN + "]" + RESET)
+
     def test_a_partial_glyph_takes_the_filled_colour(self):
         bar_config = {"length": 2, "filled": "█", "empty": "_", "partial": ["▌"],
                       "filled_color": "green", "empty_color": "red"}
@@ -694,6 +698,65 @@ class OriginalLineTest(unittest.TestCase):
                 self.assertEqual(render(data, now=NOW + second, columns=120, config=self.NO_REACTIONS), expected)
 
 
+class PresetTest(unittest.TestCase):
+    """One preset field switches the whole look; with Unicode off, minimal's ASCII overlay swaps · for |."""
+
+    def drawn(self, preset, env=None, config=None):
+        return render(FULL, columns=120, env=env, config=dict(config or {}, preset=preset))
+
+    def test_minimal_shows_labels_percentages_and_tokens_in_no_colour(self):
+        # The right edge where the kitty Preset's is: 12 columns from the terminal's edge.
+        self.assertEqual(self.drawn("minimal", config={"color": "always"}), " " * 84 + "5h 37% · 7d 62% · 106.6k\n")
+        self.assertEqual(self.drawn("minimal", env={"LC_ALL": "C"}), " " * 84 + "5h 37% | 7d 62% | 106.6k\n")
+
+    def test_what_minimal_leaves_out_comes_back_in_no_colour(self):
+        shown = {"color": "always", "layout": {"left": {"segments": ["mascot"]}},
+                 "usage": {"parts": ["label", "bar", "percentage", "reset_time"]}}
+        line = self.drawn("minimal", config=shown)
+        self.assertEqual(line, MASCOT + " " * 34 + "5h ◆◆◇◇◇◇ 37% ↻ 8:40 AM · 7d ◆◆◆◆◇◇ 62% ↻ Fri 3:05 PM · 106.6k\n")
+
+
+def classic_bar(filled, empty):
+    return WHITE + "[" + RESET + (BLUE + "#") * filled + (PINK + "-") * empty + RESET + WHITE + "]" + RESET
+
+
+class ClassicPresetTest(unittest.TestCase):
+    """classic: an ASCII cat, [####----] Bars, the kitty Preset's colours; ASCII through and through."""
+
+    SEP = " " + WHITE + "|" + RESET + " "
+    LINE = (PINK + "=^.^=" + RESET + " " * 33
+            + WHITE + "5h" + RESET + " " + classic_bar(3, 5) + " " + WHITE + "37%" + RESET + " " + PINK + "@ 8:40 AM" + RESET
+            + SEP + WHITE + "7d" + RESET + " " + classic_bar(5, 3) + " " + WHITE + "62%" + RESET + " " + PINK + "@ Fri 3:05 PM"
+            + RESET + SEP + TOKENS + "\n")
+
+    def test_classic_draws_the_same_with_unicode_on_or_off(self):
+        for env in ({}, {"LC_ALL": "C"}):
+            with self.subTest(env=env):
+                self.assertEqual(render(FULL, columns=120, env=env, config={"preset": "classic"}), self.LINE)
+
+    def test_classic_has_its_own_ascii_cat_and_reactions(self):
+        classic = config_file({"preset": "classic", "color": "never"})
+        idle = run(["preview", "--config", classic, "--frames"]).splitlines()
+        self.assertEqual([line.split("  ")[0] for line in idle], ["=^.^=", "=^-^=", "=^.^= ~"])
+        faces = {"grumpy": "=>.<=", "sleepy": "=-.-=", "sweaty": "=;.;=", "nervous": "=O.O="}
+        for reaction, face in faces.items():
+            with self.subTest(reaction=reaction):
+                shown = run(["preview", "--config", classic, "--reaction", reaction])
+                self.assertEqual(shown.split("  ")[0], face)
+
+
+class EveryPresetTest(unittest.TestCase):
+    def test_with_unicode_off_every_preset_draws_only_ascii(self):
+        presets = [name[:-len(".json")] for name in os.listdir(os.path.join(ROOT, "presets")) if name.endswith(".json")]
+        self.assertGreaterEqual(len(presets), 3)
+        for preset in sorted(presets):
+            for reaction in (None, "grumpy", "sleepy", "sweaty", "nervous"):
+                with self.subTest(preset=preset, reaction=reaction):
+                    args = ["preview", "--frames", "--config", config_file({"preset": preset, "unicode": "never"})]
+                    shown = run(args + (["--reaction", reaction] if reaction else []))
+                    self.assertTrue(shown.isascii(), shown)
+
+
 class PreviewTest(unittest.TestCase):
     def test_preview_draws_every_segment_from_made_up_numbers(self):
         line = run(["preview"], columns=100)
@@ -737,6 +800,19 @@ class PreviewTest(unittest.TestCase):
         path = config_file({"usage": {"windows": {"five_hour": {"label": "five"}}}})
         line = run(["preview", "--config", path, "--week", "off", "--tokens", "off"])
         self.assertIn(WHITE + "five" + RESET + " " + bar(3, 3) + " " + WHITE + "42%" + RESET, line)
+
+    def test_preview_draws_a_preset_under_your_config(self):
+        own = {"preset": "classic", "usage": {"parts": ["percentage"]}}
+        line = run(["preview", "--preset", "minimal", "--columns", "100"], config=own)
+        self.assertEqual(line, " " * 71 + "42% · 18% · 87.3k\n")
+        given = config_file({"color": "never"})
+        self.assertTrue(run(["preview", "--preset", "classic", "--config", given]).startswith("=^.^=  "))
+
+    def test_preview_says_when_there_is_no_such_preset(self):
+        result = run_purrline(["preview", "--preset", "emoji"])
+        self.assertEqual(result.returncode, 2)
+        message = result.stderr.decode("utf-8")
+        self.assertIn("--preset: no Preset called 'emoji' (there are: classic, kitty, minimal)", message)
 
     def test_preview_says_when_it_cannot_read_the_config(self):
         result = run_purrline(["preview", "--config", "/nonexistent/purrline.json"])

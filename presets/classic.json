@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "layout": {
+    "left": {
+      "separator": [
+        " ",
+        {
+          "text": "|",
+          "color": "bright_white"
+        },
+        " "
+      ]
+    },
+    "right": {
+      "separator": [
+        " ",
+        {
+          "text": "|",
+          "color": "bright_white"
+        },
+        " "
+      ]
+    }
+  },
+  "mascot": {
+    "frames": [
+      {
+        "text": "=^.^=",
+        "duration": 3
+      },
+      {
+        "text": "=^-^=",
+        "duration": 1
+      },
+      {
+        "text": "=^.^=",
+        "extra": " ~",
+        "duration": 2
+      }
+    ],
+    "reactions": {
+      "grumpy": {
+        "frames": [
+          {
+            "text": "=>.<="
+          }
+        ]
+      },
+      "sleepy": {
+        "frames": [
+          {
+            "text": "=-.-=",
+            "extra": " "
+          },
+          {
+            "text": "=-.-=",
+            "extra": " z"
+          },
+          {
+            "text": "=-.-=",
+            "extra": " z Z"
+          }
+        ]
+      },
+      "sweaty": {
+        "frames": [
+          {
+            "text": "=;.;="
+          }
+        ]
+      },
+      "nervous": {
+        "frames": [
+          {
+            "text": "=O.O="
+          }
+        ]
+      }
+    }
+  },
+  "usage": {
+    "bar": {
+      "length": 8,
+      "filled": "#",
+      "empty": "-",
+      "partial": [],
+      "start": {
+        "text": "[",
+        "color": "bright_white"
+      },
+      "end": {
+        "text": "]",
+        "color": "bright_white"
+      }
+    },
+    "reset_icon": "@ "
+  }
+}

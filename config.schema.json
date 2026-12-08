@@ -19,7 +19,9 @@
       "description": "The Preset under this Config. One field switches the whole look; the Config changes what it names.",
       "type": "string",
       "enum": [
-        "kitty"
+        "classic",
+        "kitty",
+        "minimal"
       ],
       "default": "kitty"
     },
@@ -891,6 +893,156 @@
                     }
                   },
                   "minItems": 1
+                }
+              ]
+            },
+            "start": {
+              "description": "Drawn before the first cell, like [: text, {\"text\", \"color\"}, or a list of those.",
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "description": "The text.",
+                      "type": "string"
+                    },
+                    "color": {
+                      "description": "Its colour. Left out: the terminal's own.",
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "text"
+                        ],
+                        "properties": {
+                          "text": {
+                            "description": "The text.",
+                            "type": "string"
+                          },
+                          "color": {
+                            "description": "Its colour. Left out: the terminal's own.",
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "end": {
+              "description": "Drawn after the last cell, like ]: text, {\"text\", \"color\"}, or a list of those.",
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "description": "The text.",
+                      "type": "string"
+                    },
+                    "color": {
+                      "description": "Its colour. Left out: the terminal's own.",
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "text"
+                        ],
+                        "properties": {
+                          "text": {
+                            "description": "The text.",
+                            "type": "string"
+                          },
+                          "color": {
+                            "description": "Its colour. Left out: the terminal's own.",
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
                 }
               ]
             }
@@ -1906,6 +2058,154 @@
                         }
                       },
                       "minItems": 1
+                    }
+                  ]
+                },
+                "start": {
+                  "description": "Drawn before the first cell, like [: text, {\"text\", \"color\"}, or a list of those.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "description": "The text.",
+                          "type": "string"
+                        },
+                        "color": {
+                          "description": "Its colour. Left out: the terminal's own.",
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "text"
+                            ],
+                            "properties": {
+                              "text": {
+                                "description": "The text.",
+                                "type": "string"
+                              },
+                              "color": {
+                                "description": "Its colour. Left out: the terminal's own.",
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 255
+                                  },
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "end": {
+                  "description": "Drawn after the last cell, like ]: text, {\"text\", \"color\"}, or a list of those.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "description": "The text.",
+                          "type": "string"
+                        },
+                        "color": {
+                          "description": "Its colour. Left out: the terminal's own.",
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "text"
+                            ],
+                            "properties": {
+                              "text": {
+                                "description": "The text.",
+                                "type": "string"
+                              },
+                              "color": {
+                                "description": "Its colour. Left out: the terminal's own.",
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 255
+                                  },
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\s*(?:(?:bold|dim|italic)\\s+)*(?:(?:(?:black|red|green|yellow|blue|magenta|cyan|white|bright_black|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|bright_white|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|(?:bold|dim|italic))(?:\\s+(?:bold|dim|italic))*)?\\s*$"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
                     }
                   ]
                 }

@@ -364,7 +364,12 @@ _CUSTOM_TEXT = Object(
     required=("text",),
     about='Text with a colour: {"text": ..., "color": ...}.',
 )
-_PIECE = AnyOf(Text(), _CUSTOM_TEXT, List(AnyOf(Text(), _CUSTOM_TEXT)))
+
+
+def _piece(about):
+    """Text drawn as it is: plain, {"text", "color"}, or a list of those; about says where it goes."""
+    return AnyOf(Text(), _CUSTOM_TEXT, List(AnyOf(Text(), _CUSTOM_TEXT)),
+                 about=about + ': text, {"text", "color"}, or a list of those.')
 
 
 def _group(which):
@@ -374,7 +379,7 @@ def _group(which):
             about="The Segments on the %s, in order: mascot, five_hour, seven_day, context,"
             ' or custom text {"text": ..., "color": ...}.' % which,
         ),
-        "separator": AnyOf(*_PIECE.options, about='Drawn between two Segments: text, {"text", "color"}, or a list of those.'),
+        "separator": _piece("Drawn between two Segments"),
     }, about="The %s Group." % which)
 
 
@@ -455,6 +460,8 @@ _LOOK = {
             ),
             "filled_color": _numbered("Full and part-filled cells' colour."),
             "empty_color": _numbered("Empty cells' colour."),
+            "start": _piece("Drawn before the first cell, like ["),
+            "end": _piece("Drawn after the last cell, like ]"),
         }, about="The Bar, which fills with the percentage."),
         "reset_icon": Text("Drawn before the Reset time."),
         "reset_color": _numbered("The Reset time's colour."),
