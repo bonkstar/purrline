@@ -408,6 +408,42 @@ class LogTest(unittest.TestCase):
                 self.assertEqual(f.read().count("session A's problem"), 1)
 
 
+class PluginSettingsTest(unittest.TestCase):
+    """The Plugin settings, picked in Claude Code's /plugin screen: a layer between the Preset and the Config."""
+
+    def test_they_sit_between_the_preset_and_the_config(self):
+        settings = {"preset": "classic", "color": "never", "model": "always", "branch": "always", "cost": "never"}
+        theme, warnings = config.resolve({"model": {"show": "never"}}, plugin_settings=settings)
+        self.assertEqual(warnings, [])
+        self.assertEqual(theme["mascot"]["frames"][0]["text"], "=^.^=")  # the classic Preset
+        self.assertEqual((theme["color"], theme["model"]["show"], theme["branch"]["show"], theme["cost"]["show"]),
+                         ("never", "never", "always", "never"))
+
+    def test_the_config_s_preset_beats_the_one_picked_on_screen(self):
+        self.assertEqual(config.resolve({"preset": "kitty"}, plugin_settings={"preset": "classic"}), (KITTY, []))
+
+    def test_a_bad_preset_in_the_config_falls_back_to_the_one_picked_on_screen(self):
+        theme, warnings = config.resolve({"preset": "emoji"}, plugin_settings={"preset": "classic"})
+        self.assertEqual(theme["mascot"]["frames"][0]["text"], "=^.^=")
+        self.assertEqual(warnings, ['preset: "emoji" is not one of "classic", "kitty", "minimal"; using "classic"'])
+
+    def test_a_bad_value_keeps_the_layer_below_s_and_names_the_plugin_settings(self):
+        theme, warnings = config.resolve(
+            {}, plugin_settings={"cost": "sometimes", "preset": "emoji", "unicode": 3, "fast": "always"})
+        self.assertEqual(theme, KITTY)
+        self.assertEqual(warnings, [
+            'plugin settings: preset: "emoji" is not one of "classic", "kitty", "minimal"; using "kitty"',
+            'plugin settings: cost: "sometimes" is not one of "auto", "always", "never"; using "auto"',
+            'plugin settings: unicode: 3 is not one of "auto", "always", "never"; using "auto"',
+            "plugin settings: fast: not a setting purrline knows; left out",
+        ])
+
+    def test_unicode_off_on_screen_draws_the_ascii_overlay(self):
+        theme, warnings = config.resolve({}, {"LC_ALL": "en_US.UTF-8"}, plugin_settings={"unicode": "never"})
+        self.assertEqual(warnings, [])
+        self.assertEqual(theme["mascot"]["frames"], SHIPPED["ascii"]["mascot"]["frames"])
+
+
 class ClockTest(unittest.TestCase):
     def test_a_literal_percent_sign_before_a_dash_stays(self):
         self.assertEqual(format_time("100%%-d", 0), "100%-d")

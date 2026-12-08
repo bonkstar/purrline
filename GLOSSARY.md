@@ -19,8 +19,12 @@ The look you get with no Config at all: the original kitty status line.
 _Avoid_: base theme
 
 **Config**:
-The user's own file. It picks a Preset and overrides any part of it.
+The user's own file. It picks a Preset and overrides any part of it, the Plugin settings too.
 _Avoid_: settings (that is Claude Code's own file), options
+
+**Plugin settings**:
+purrline's main switches (the Preset, colour, Unicode, and whether the Model name, Git branch and Session cost show) as picked in Claude Code's own plugin settings screen, `/plugin`. They fill in what the Config doesn't set, from the next session (ADR 0005).
+_Avoid_: userConfig, options, plugin config
 
 **Plain mode**:
 Drawing the line with no colour, ASCII only, or both, because the terminal can't show them or the user asked for it.
@@ -77,7 +81,7 @@ A Segment showing the estimated dollars this session would cost at API prices.
 _Avoid_: spend, bill, price
 
 **Model name**:
-A Segment showing the model Claude Code is using, as Claude Code names it (like Opus). Its Parts: the name, and the Effort level. Off unless the Config turns it on.
+A Segment showing the model Claude Code is using, as Claude Code names it (like Opus). Its Parts: the name, and the Effort level. Off unless the Config or the Plugin settings turn it on.
 _Avoid_: model ID (that is the long technical name, like claude-opus-5-5)
 
 **Effort level**:
@@ -85,7 +89,7 @@ How hard the model is set to think (low, medium, high, xhigh or max), shown besi
 _Avoid_: thinking level, reasoning
 
 **Git branch**:
-A Segment showing the git branch of the folder Claude Code is in, read from the repo's files; with no branch checked out, the start of the commit id. Off unless the Config turns it on.
+A Segment showing the git branch of the folder Claude Code is in, read from the repo's files; with no branch checked out, the start of the commit id. Off unless the Config or the Plugin settings turn it on.
 _Avoid_: repo, ref
 
 **Drop order**:

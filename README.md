@@ -13,14 +13,14 @@ An animated text cat and your usage meters, in Claude Code's status line. Every 
 - **The Mascot**, on the left: a cat that hums, blinks and dozes, one Frame a second.
 - **Usage meters**, on the right: how much of your 5-hour and 7-day limits is used, as a Bar, a percentage and the Reset time. Claude Code sends these only to Pro, Max and Ultra subscribers (or behind a gateway with spend limits), after the first reply; until then they stay off.
 - **The Context counter**: tokens in the context window right now. It turns pink past 200k.
-- **The Session cost**: what this session would cost at API prices, like `$1.23`, as Claude Code estimates it. By itself it shows only when neither Usage meter has data, as for API-credits users, and once it is above $0.00, so a subscriber's line stays as it is. Put `"cost": {"show": "always"}` (or `"never"`) in your Config to choose yourself. It turns white past $5 and pink past $20.
+- **The Session cost**: what this session would cost at API prices, like `$1.23`, as Claude Code estimates it. By itself it shows only when neither Usage meter has data, as for API-credits users, and once it is above $0.00, so a subscriber's line stays as it is. Pick `always` or `never` in the [Plugin settings](#plugin-settings), or put `"cost": {"show": "always"}` (or `"never"`) in your Config, to choose yourself. It turns white past $5 and pink past $20.
 - **The Model name and the Git branch**, off unless you turn them on: the model Claude Code is using, with its Effort level when it has one (`Opus high`), and the git branch of the folder you're in (`⎇ main`). They sit after the cat:
 
   ```
   (=^･ω･^=) ♪ │ Opus high │ ⎇ main        5h ◆◆◆◇◇◇ 42% ↻ 4:30 PM │ 7d ◆◇◇◇◇◇ 18% ↻ Thu 11:20 PM │ 87.3k
   ```
 
-  To turn them on, put this in your Config (either line works alone):
+  To turn them on, pick `always` for them in the [Plugin settings](#plugin-settings), or put this in your Config (either line works alone):
 
   ```json
   { "model": { "show": "always" }, "branch": { "show": "always" } }
@@ -79,22 +79,39 @@ Run `/purrline:remove` first: it puts back the status line you had before setup.
 
 Uninstalled first? The line goes blank, because the Launcher finds no plugin. Your old status line is still saved in `~/.claude/purrline/statusline-before-purrline.json`, as `{"statusLine": {…}}`: copy that `statusLine` entry over purrline's in `~/.claude/settings.json`. If the file holds only `{}`, you had none: delete purrline's `statusLine` entry. Then the `~/.claude/purrline` folder can go.
 
+## Plugin settings
+
+The main switches are in Claude Code's own settings for purrline, no file needed: `/plugin`, the Installed tab, purrline. Or straight there: `/plugin configure purrline@purrline`.
+
+| Setting | Picks |
+|---|---|
+| Preset | `kitty` (the default), `minimal` or `classic` |
+| Colours | `auto`, `always` or `never` |
+| Unicode glyphs | `auto`, `always` or `never` |
+| Model name | `always` or `never` |
+| Git branch | `always` or `never` |
+| Session cost | `auto`, `always` or `never` |
+
+`default` leaves a switch as the Preset has it. A change shows **from the next session**: Claude Code hands these settings only to purrline's hooks, and the one that runs as a session starts keeps them for the line ([ADR 0005](docs/adr/0005-plugin-settings-through-a-hook-written-file.md)). If they differ between projects, the session started (or resumed) last decides for all.
+
+**Your Config wins**: anything it sets, its `preset` too, the Plugin settings don't change. Everything else about the look is in the Config.
+
 ## Try a look: preview
 
 ```sh
 ~/.claude/purrline/statusline preview
 ```
 
-draws the line with made-up numbers (never your real usage), with your Config. Warnings about the Config print under it.
+draws the line with made-up numbers (never your real usage), with your Config and Plugin settings. Warnings about the Config print under it.
 
 | Option | Does |
 |---|---|
-| `--preset NAME` | uses that Preset, whatever your Config picks |
-| `--config FILE` | uses that Config instead of yours |
+| `--preset NAME` | uses that Preset, whatever your Config or Plugin settings pick |
+| `--config FILE` | uses that Config instead of yours (your Plugin settings stay under it) |
 | `--reaction NAME` | shows that Reaction, whatever the numbers |
 | `--frames` | one line per Frame of the Mascot |
 | `--five PCT`, `--week PCT`, `--tokens N`, `--cost USD` | the made-up numbers (`off` leaves that Segment out); the cost shows by itself only with `--five off --week off` |
-| `--model NAME`, `--effort LEVEL`, `--branch NAME` | the made-up Model name, Effort level and Git branch (`off` leaves one out); they show only when your Config turns them on |
+| `--model NAME`, `--effort LEVEL`, `--branch NAME` | the made-up Model name, Effort level and Git branch (`off` leaves one out); they show only when your Config or Plugin settings turn them on |
 | `--columns N` | the terminal width |
 
 ## Theming
@@ -103,9 +120,10 @@ The words:
 
 - **Theme**: the whole look: glyphs, colours, strings, timings, counts, thresholds and layout.
 - **Preset**: a named Theme that comes with purrline: `kitty` (the Default theme), `minimal` and `classic`.
+- **Plugin settings**: the main switches, picked in Claude Code's own [settings screen](#plugin-settings).
 - **Config**: your own file, `~/.claude/purrline/config.json`. It picks a Preset and changes any part of it.
 
-They stack: **Default theme ← the Preset your Config picks ← your Config.** Each layer changes only what it names, so a Config can be one line. For example, classic with longer, thinner Bars:
+They stack: **Default theme ← the Preset (your Config's, else the Plugin settings') ← your Plugin settings ← your Config.** Each layer changes only what it names, so a Config can be one line. For example, classic with longer, thinner Bars:
 
 ```json
 {
@@ -299,10 +317,11 @@ All in `~/.claude/purrline/` (inside `CLAUDE_CONFIG_DIR` when it is set):
 | `warnings.log` | what was wrong with the Config, or what broke (kept small) |
 | `warnings.seen` | a fingerprint of the last warnings logged, so each goes in the log once |
 | `statusline` | the Launcher, Claude Code's status line command |
+| `plugin-settings.json` | your [Plugin settings](#plugin-settings), kept for the line (none set: no file) |
 | `sessions/` | what the hooks saw in each session, for the Reactions |
 | `statusline-before-purrline.json` | your status line from before setup |
 
-The hooks print nothing and cost no tokens. They only note when a tool fails and when Claude waits for you ([ADR 0001](docs/adr/0001-reactions-from-hooks-not-statusline-data.md)).
+The hooks print nothing and cost no tokens. As a session starts they keep the Launcher and your Plugin settings up to date; after that they only note when a tool fails and when Claude waits for you ([ADR 0001](docs/adr/0001-reactions-from-hooks-not-statusline-data.md)).
 
 ## Making the demo GIF
 

@@ -10,7 +10,7 @@ from purrline.clock import now
 from purrline.color import Painter
 from purrline.render import as_number, frame_clocks, mascot_look, reaction_look, render
 from purrline.terminal import shows_color, truecolor, width
-from purrline import config, git, state
+from purrline import config, git, schema, state
 from purrline.theme import preset_names, read_json, UNREADABLE
 
 # Made-up numbers for preview; it never shows real usage.
@@ -67,13 +67,13 @@ def _parse_preview(argv):
     parser.add_argument("--tokens", type=amount, default=SAMPLE_TOKENS, metavar="N", help="tokens in context")
     parser.add_argument("--cost", type=amount, default=SAMPLE_COST_USD, metavar="USD",
                         help="Session cost in dollars; it shows by itself only with --five off --week off, "
-                             "unless your Config's cost.show is always")
+                             "unless your Config or Plugin settings show it always")
     parser.add_argument("--model", type=text_or_off, default=SAMPLE_MODEL, metavar="NAME",
-                        help="the Model name; it shows only when your Config's model.show is always")
+                        help="the Model name; it shows only when your Config or Plugin settings show it always")
     parser.add_argument("--effort", type=text_or_off, default=SAMPLE_EFFORT, metavar="LEVEL",
                         help="the Effort level beside the Model name (low, medium, high, xhigh or max)")
     parser.add_argument("--branch", type=text_or_off, default=SAMPLE_BRANCH, metavar="NAME",
-                        help="the Git branch; it shows only when your Config's branch.show is always")
+                        help="the Git branch; it shows only when your Config or Plugin settings show it always")
     parser.add_argument("--columns", type=columns, metavar="N", help="terminal width (default: this terminal's)")
     parser.add_argument("--frames", action="store_true", help="one line per Frame of the Mascot's look (the Idle loop, or the Reaction shown)")
     parser.add_argument("--config", metavar="FILE", help="draw with this Config instead of your own")
@@ -132,10 +132,8 @@ def _showing_reaction(theme, name, parser):
 def preview(argv):
     parser, args = _parse_preview(argv)
     current = now()
-    if args.config is None:
-        theme, warnings = config.load(os.environ, forced_preset=args.preset)
-    else:
-        theme, warnings = config.resolve(args.given_config, os.environ, forced_preset=args.preset)
+    given = schema.MISSING if args.config is None else args.given_config
+    theme, warnings = config.load(os.environ, forced_preset=args.preset, given=given)
     if args.reaction is not None:
         theme = _showing_reaction(theme, args.reaction, parser)
     # A made-up HEAD, as the folder preview runs in is not Claude Code's.

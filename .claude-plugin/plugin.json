@@ -1,6 +1,6 @@
 {
   "name": "purrline",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "An animated text mascot and usage meters for Claude Code's status line. Every glyph, colour and timing comes from a theme.",
   "author": {
     "name": "bonkstar"
@@ -14,5 +14,76 @@
     "mascot",
     "usage",
     "theme"
-  ]
+  ],
+  "userConfig": {
+    "preset": {
+      "type": "string",
+      "title": "Preset",
+      "options": [
+        "kitty",
+        "minimal",
+        "classic"
+      ],
+      "description": "The whole look: kitty (the default), minimal or classic. Applies from the next session; your Config file wins when it sets this.",
+      "default": "kitty"
+    },
+    "color": {
+      "type": "string",
+      "title": "Colours",
+      "options": [
+        "default",
+        "auto",
+        "always",
+        "never"
+      ],
+      "description": "Draw colours: always, never, auto (not when NO_COLOR is set or TERM is dumb), or default (as the Preset has it). Applies from the next session; your Config file wins when it sets this.",
+      "default": "default"
+    },
+    "unicode": {
+      "type": "string",
+      "title": "Unicode glyphs",
+      "options": [
+        "default",
+        "auto",
+        "always",
+        "never"
+      ],
+      "description": "Draw Unicode glyphs: always, never (plain ASCII ones instead), auto (only when the terminal's locale is UTF-8), or default (as the Preset has it). Applies from the next session; your Config file wins when it sets this.",
+      "default": "default"
+    },
+    "model": {
+      "type": "string",
+      "title": "Model name",
+      "options": [
+        "default",
+        "always",
+        "never"
+      ],
+      "description": "Show the model's name, like Opus, with its effort level: always, never, or default (as the Preset has it). Applies from the next session; your Config file wins when it sets this.",
+      "default": "default"
+    },
+    "branch": {
+      "type": "string",
+      "title": "Git branch",
+      "options": [
+        "default",
+        "always",
+        "never"
+      ],
+      "description": "Show the git branch of the folder Claude Code is in: always, never, or default (as the Preset has it). Applies from the next session; your Config file wins when it sets this.",
+      "default": "default"
+    },
+    "cost": {
+      "type": "string",
+      "title": "Session cost",
+      "options": [
+        "default",
+        "auto",
+        "always",
+        "never"
+      ],
+      "description": "Show what the session would cost at API prices: always, never, auto (only when there are no usage meters, as for API-credits users), or default (as the Preset has it). Applies from the next session; your Config file wins when it sets this.",
+      "default": "default"
+    }
+  }
 }
