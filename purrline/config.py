@@ -5,6 +5,7 @@ import re
 
 from purrline import schema
 from purrline.clock import format_time
+from purrline.files import write_whole
 from purrline.paths import folder
 from purrline.terminal import shows_unicode
 from purrline.theme import DEFAULT_PRESET, PRESETS_DIR, load_preset, preset_names, read_json, UNREADABLE
@@ -124,7 +125,7 @@ def log_warnings(warnings, environ, now):
         os.makedirs(where, exist_ok=True)
         if warnings:
             _append_capped(os.path.join(where, "warnings.log"), entry.encode("utf-8"))
-        _replace(seen_path, fingerprint.encode("utf-8"))
+        write_whole(seen_path, fingerprint.encode("utf-8"))
     except OSError:
         pass
 
@@ -146,12 +147,4 @@ def _append_capped(log_path, entry):
         # The first entry starting at first_kept or later: a newline just before it, no indent.
         start = _ENTRY_START.search(old, first_kept - 1)
         old = old[start.end():] if start else b""
-    _replace(log_path, old + entry)
-
-
-def _replace(file_path, content):
-    """Write the whole file at once, so another run never reads it half written."""
-    temporary = "%s.%d.tmp" % (file_path, os.getpid())
-    with open(temporary, "wb") as f:
-        f.write(content)
-    os.replace(temporary, file_path)
+    write_whole(log_path, old + entry)

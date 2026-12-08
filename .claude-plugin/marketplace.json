@@ -1,0 +1,14 @@
+{
+  "name": "purrline",
+  "owner": {
+    "name": "bonkstar"
+  },
+  "description": "purrline, a Claude Code status line with an animated mascot",
+  "plugins": [
+    {
+      "name": "purrline",
+      "source": "./",
+      "description": "An animated text mascot and usage meters for Claude Code's status line. Every glyph, colour and timing comes from a theme."
+    }
+  ]
+}

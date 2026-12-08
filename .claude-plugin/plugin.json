@@ -1,0 +1,21 @@
+{
+  "name": "purrline",
+  "version": "1.0.0",
+  "description": "An animated text mascot and usage meters for Claude Code's status line. Every glyph, colour and timing comes from a theme.",
+  "author": {
+    "name": "bonkstar"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/bonkstar/purrline",
+  "homepage": "https://github.com/bonkstar/purrline",
+  "keywords": [
+    "statusline",
+    "status-line",
+    "mascot",
+    "usage",
+    "theme"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

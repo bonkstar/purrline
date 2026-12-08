@@ -121,3 +121,9 @@ _Avoid_: state on its own (a Trigger is not a state)
 **High usage**:
 A Usage meter is above its warning threshold.
 _Avoid_: rate limited
+
+### Plugin
+
+**Launcher**:
+The tiny script in purrline's folder that Claude Code runs as its status line command. It runs the plugin from wherever the plugin is now (ADR 0004).
+_Avoid_: wrapper, shim

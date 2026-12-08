@@ -8,6 +8,7 @@ import hashlib
 import os
 import re
 
+from purrline.files import write_whole
 from purrline.paths import folder
 
 FACTS = ("error", "waiting")
@@ -41,10 +42,7 @@ def record(environ, session_id, fact, when, keep=False):
     if keep and os.path.exists(path):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temporary = "%s.%d.tmp" % (path, os.getpid())
-    with open(temporary, "w", encoding="utf-8") as f:
-        f.write(str(when))
-    os.replace(temporary, path)  # Whole at once: the line never reads it half written.
+    write_whole(path, str(when).encode("utf-8"))
 
 
 def clear(environ, session_id, fact):

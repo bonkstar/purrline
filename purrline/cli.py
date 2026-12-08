@@ -156,6 +156,10 @@ def status_line():
 
 
 def main(argv):
+    if argv[:1] in (["setup"], ["remove"]):
+        from purrline import install
+
+        return install.main(argv, os.environ)
     lines, warnings = preview(argv[1:]) if argv[:1] == ["preview"] else (status_line(), [])
     sys.stdout.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
     sys.stdout.flush()

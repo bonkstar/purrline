@@ -1,0 +1,5 @@
+# The status line runs through a Launcher in purrline's folder
+
+A plugin can't set `statusLine`, `${CLAUDE_PLUGIN_ROOT}` doesn't resolve in the statusLine command, and the plugin's own folder moves on every update (a new versioned folder; the old one is deleted 14 days later). So `/purrline:setup` points `statusLine` at a Launcher, `~/.claude/purrline/statusline`: a tiny sh script holding the plugin's current folder. Setup writes it, and the SessionStart hook rewrites it when the folder has changed (only then, whole at once), so after an update the line follows from the next session. The hook writes it even without setup, so a hand-written `statusLine` can point at it too. With the plugin gone, the Launcher prints nothing and exits 0.
+
+Considered: a symlink to the plugin folder (poor on Windows); a file holding the folder plus a fixed script reading it (two files for one fact); running from the marketplace clone under `~/.claude/plugins/marketplaces/` (not documented as a place to run from).

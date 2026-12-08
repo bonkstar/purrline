@@ -13,7 +13,7 @@ import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.path.join(ROOT, "bin", "purrline")
+BIN = os.path.join(ROOT, "scripts", "purrline")
 
 PINK = "\033[38;5;218m"
 BLUE = "\033[38;5;117m"
@@ -615,9 +615,9 @@ class NeverCrashTest(unittest.TestCase):
 
     def test_without_its_theme_files_it_draws_an_empty_line(self):
         with tempfile.TemporaryDirectory() as copy:
-            for part in ("bin", "purrline"):
+            for part in ("scripts", "purrline"):
                 shutil.copytree(os.path.join(ROOT, part), os.path.join(copy, part), ignore=shutil.ignore_patterns("__pycache__"))
-            line, log = self.drawn(json.dumps(FULL).encode("utf-8"), program=os.path.join(copy, "bin", "purrline"))
+            line, log = self.drawn(json.dumps(FULL).encode("utf-8"), program=os.path.join(copy, "scripts", "purrline"))
         self.assertEqual(line, "\n")
         self.assertIn("kitty.json", log)
 

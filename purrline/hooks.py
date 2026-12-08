@@ -44,6 +44,11 @@ def handle(event, environ, current):
         if event.get("source") != "compact":
             # A fresh or resumed session waits for the user; compacting happens mid-turn too.
             waiting()
+        from purrline import launcher  # Only here: the other hooks run on every tool call.
+
+        # An update moved the plugin: the status line follows it. Last, so a Launcher that can't be
+        # written costs nothing else.
+        launcher.refresh(environ)
     elif name == "SessionEnd":
         state.forget(environ, session)
 
