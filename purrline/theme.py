@@ -11,21 +11,9 @@ def read_json(path):
         return json.load(f)
 
 
-def load_preset(name):
-    return read_json(os.path.join(PRESETS_DIR, name + ".json"))
+def preset_names(presets_dir=PRESETS_DIR):
+    return sorted(name[:-len(".json")] for name in os.listdir(presets_dir) if name.endswith(".json"))
 
 
-def merge(base, override):
-    """override laid over base: objects merge key by key, anything else (lists too) replaces."""
-    if not (isinstance(base, dict) and isinstance(override, dict)):
-        return override
-    merged = dict(base)
-    for key, value in override.items():
-        merged[key] = merge(base[key], value) if key in base else value
-    return merged
-
-
-def load_theme(config=None):
-    """The Default theme with the Config (already read from its file), if any, laid over it."""
-    theme = load_preset(DEFAULT_PRESET)
-    return theme if config is None else merge(theme, config)
+def load_preset(name, presets_dir=PRESETS_DIR):
+    return read_json(os.path.join(presets_dir, name + ".json"))

@@ -1,0 +1,122 @@
+"""The Config: the user's own file, laid over the Preset it picks, laid over the Default theme."""
+import hashlib
+import os
+import re
+
+from purrline import schema
+from purrline.clock import format_time
+from purrline.theme import DEFAULT_PRESET, PRESETS_DIR, load_preset, preset_names, read_json
+
+
+# Upgrades of older Configs, in memory: MIGRATIONS[n - 1] turns a version n Config into version n + 1.
+# The current version is one past the last; a Config without a version is read as the current one.
+MIGRATIONS = []
+
+LOG_LIMIT = 64 * 1024  # The warnings log's most bytes; the newest entries are kept.
+# Where a log entry starts: its time, on a line of its own (its warnings are indented).
+_ENTRY_START = re.compile(rb"\n(?=[^ ])")
+
+
+def folder(environ):
+    """purrline's folder: under CLAUDE_CONFIG_DIR when Claude Code's config lives elsewhere, else ~/.claude."""
+    claude = environ.get("CLAUDE_CONFIG_DIR") or os.path.join(environ.get("HOME") or os.path.expanduser("~"), ".claude")
+    return os.path.join(claude, "purrline")
+
+
+def path(environ):
+    """The Config file: PURRLINE_CONFIG names another one (tests, preview), else config.json in purrline's folder."""
+    return environ.get("PURRLINE_CONFIG") or os.path.join(folder(environ), "config.json")
+
+
+def migrate(config, migrations, warnings):
+    """The Config upgraded, step by step, from its version to the current one."""
+    current = len(migrations) + 1
+    version_field = schema.Number(whole=True, low=1, high=current)
+    version = version_field.check(config.get("version", current), current, "version", warnings)
+    for step in migrations[version - 1:]:
+        config = step(config)
+    return dict(config, version=current)
+
+
+def resolve(config, presets_dir=PRESETS_DIR, migrations=MIGRATIONS):
+    """The Theme and the warnings: the Default theme, then the Preset the Config picks, then the Config.
+
+    An older Config is upgraded first. Each layer is checked against the schema; a bad or unknown
+    value keeps the layer below's.
+    """
+    theme, warnings = load_preset(DEFAULT_PRESET, presets_dir), []
+    if isinstance(config, dict):
+        config = migrate(config, migrations, warnings)
+        preset = config.pop("preset", DEFAULT_PRESET)
+        # The schema's "preset" field documents it; which names exist depends on the Presets folder.
+        preset = schema.Choice(preset_names(presets_dir)).check(preset, DEFAULT_PRESET, "preset", warnings)
+        if preset != DEFAULT_PRESET:
+            theme = schema.THEME.check(load_preset(preset, presets_dir), theme, "", warnings)
+    return schema.THEME.check(config, theme, "", warnings), warnings
+
+
+def load(environ):
+    """The Theme from the user's own Config, and the warnings about it. No Config file: the Default theme."""
+    config_path = path(environ)
+    try:
+        config = read_json(config_path)
+    except FileNotFoundError:
+        config = {}
+    except (OSError, ValueError) as problem:
+        theme, _ = resolve({})
+        return theme, ["%s can't be read (%s); using the Default theme" % (config_path, problem)]
+    return resolve(config)
+
+
+def log_warnings(warnings, environ, now):
+    """Add the warnings to the warnings log in purrline's folder, once: only when they differ from last time.
+
+    The Status line reruns every second, so the last warnings are remembered (a fingerprint in
+    warnings.seen) and the log grows only when the Config changes. Never raises: the line must still draw.
+    """
+    where = folder(environ)
+    seen_path = os.path.join(where, "warnings.seen")
+    fingerprint = hashlib.sha256("\n".join(warnings).encode("utf-8")).hexdigest() if warnings else ""
+    try:
+        with open(seen_path, encoding="utf-8") as f:
+            seen = f.read()
+    except OSError:
+        seen = ""
+    if seen == fingerprint:
+        return
+    entry = format_time("%Y-%m-%d %H:%M:%S", now) + "\n" + "".join("  %s\n" % warning for warning in warnings)
+    try:
+        os.makedirs(where, exist_ok=True)
+        if warnings:
+            _append_capped(os.path.join(where, "warnings.log"), entry.encode("utf-8"))
+        _replace(seen_path, fingerprint.encode("utf-8"))
+    except OSError:
+        pass
+
+
+def _append_capped(log_path, entry):
+    """Append entry; past LOG_LIMIT, drop the oldest entries whole.
+
+    An entry alone past LOG_LIMIT keeps its time and as many of its first warnings as fit.
+    """
+    if len(entry) > LOG_LIMIT:
+        entry = entry[:entry.rfind(b"\n", 0, LOG_LIMIT) + 1]
+    try:
+        with open(log_path, "rb") as f:
+            old = f.read()
+    except FileNotFoundError:
+        old = b""
+    first_kept = len(old) + len(entry) - LOG_LIMIT
+    if first_kept > 0:
+        # The first entry starting at first_kept or later: a newline just before it, no indent.
+        start = _ENTRY_START.search(old, first_kept - 1)
+        old = old[start.end():] if start else b""
+    _replace(log_path, old + entry)
+
+
+def _replace(file_path, content):
+    """Write the whole file at once, so another run never reads it half written."""
+    temporary = "%s.%d.tmp" % (file_path, os.getpid())
+    with open(temporary, "wb") as f:
+        f.write(content)
+    os.replace(temporary, file_path)

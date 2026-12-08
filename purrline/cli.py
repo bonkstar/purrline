@@ -9,7 +9,8 @@ from purrline.clock import now
 from purrline.color import Painter
 from purrline.render import idle_loop_clocks, render
 from purrline.terminal import truecolor, width
-from purrline.theme import load_theme, read_json
+from purrline import config
+from purrline.theme import read_json
 
 # Made-up numbers for preview; it never shows real usage.
 SAMPLE_USED = {"five_hour": 42, "seven_day": 18}
@@ -50,8 +51,9 @@ def _parse_preview(argv):
     parser.add_argument("--config", metavar="FILE", help="draw with this Config instead of your own")
     args = parser.parse_args(argv)
     if args.config is not None:
+        # Kept apart from the file name: a file holding null is still a Config to check.
         try:
-            args.config = read_json(args.config)
+            args.given_config = read_json(args.config)
         except (OSError, ValueError) as problem:
             parser.error("can't read the Config %s (%s)" % (args.config, problem))
     return args
@@ -68,14 +70,7 @@ def _sample(args, current):
     return {"rate_limits": limits, "context_window": context}
 
 
-def _own_config():
-    """The Config named by PURRLINE_CONFIG, or None (step 3 adds the usual place and validation)."""
-    path = os.environ.get("PURRLINE_CONFIG")
-    return read_json(path) if path else None
-
-
-def _draw(data, current, config, columns=None, every_frame=False):
-    theme = load_theme(config)
+def _draw(data, current, theme, columns=None, every_frame=False):
     columns = columns or width(theme["layout"]["fallback_width"])
     clocks = idle_loop_clocks(theme["mascot"], current) if every_frame else [current]
     ink = Painter(truecolor())
@@ -85,15 +80,22 @@ def _draw(data, current, config, columns=None, every_frame=False):
 def preview(argv):
     args = _parse_preview(argv)
     current = now()
-    config = _own_config() if args.config is None else args.config
-    return _draw(_sample(args, current), current, config, args.columns, args.frames)
+    theme, warnings = config.load(os.environ) if args.config is None else config.resolve(args.given_config)
+    return _draw(_sample(args, current), current, theme, args.columns, args.frames), warnings
 
 
 def status_line():
-    return _draw(json.loads(sys.stdin.buffer.read() or b"{}"), now(), _own_config())
+    """The line, and nothing else: Config problems go to the warnings log."""
+    theme, warnings = config.load(os.environ)
+    current = now()
+    config.log_warnings(warnings, os.environ, current)
+    return _draw(json.loads(sys.stdin.buffer.read() or b"{}"), current, theme), []
 
 
 def main(argv):
-    lines = preview(argv[1:]) if argv[:1] == ["preview"] else status_line()
+    lines, warnings = preview(argv[1:]) if argv[:1] == ["preview"] else status_line()
     sys.stdout.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
+    sys.stdout.flush()
+    # Under the line, for someone trying a Config with preview.
+    sys.stderr.write("".join("warning: %s\n" % warning for warning in warnings))
     return 0

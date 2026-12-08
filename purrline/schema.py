@@ -1,0 +1,393 @@
+"""Every Theme and Config field, described once: its type and what it does.
+
+This one description checks a Config (a bad or unknown value falls back to that field's default, with a
+warning) and documents every field, as the JSON Schema file editors use to autocomplete a Config
+(`python3 -m purrline.schema > config.schema.json`). Defaults are not here: they come from the theme
+files (ADR 0003).
+"""
+import json
+import math
+
+from purrline import color
+from purrline.theme import DEFAULT_PRESET, load_preset, preset_names
+
+
+class _Missing:
+    def __repr__(self):
+        return "MISSING"
+
+
+MISSING = _Missing()  # No value: a setting nobody set, or a list item to leave out.
+
+
+def _shown(value):
+    text = json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= 40 else text[:37] + "..."
+
+
+def _fallback(default):
+    """What happens instead of a bad value, in words."""
+    if default is MISSING:
+        return "left out"
+    text = json.dumps(default, ensure_ascii=False)
+    return "using " + text if len(text) <= 40 else "using the default"
+
+
+def _not(value, kind):
+    return "%s is not %s" % (_shown(value), kind)
+
+
+def _finite(number):
+    try:
+        return math.isfinite(number)
+    except OverflowError:  # A whole number too big for a float: nothing can be done with it.
+        return False
+
+
+def _warn(warnings, where, problem, default):
+    warnings.append("%s: %s; %s" % (where or "the Config", problem, _fallback(default)))
+
+
+class Field:
+    """One setting: what it holds (kind, in words, and the JSON types it takes) and what it does (about)."""
+
+    kind = ""
+    types = ()
+
+    def __init__(self, about=""):
+        self.about = about
+
+    def check(self, value, default, where, warnings):
+        """value if it fits this field, else default and a warning naming the field at where."""
+        problem = self.problem(value)
+        if problem is None:
+            return self.clean(value)
+        _warn(warnings, where, problem, default)
+        return default
+
+    def clean(self, value):
+        """A good value as the Theme holds it."""
+        return value
+
+    def problem(self, value):
+        """What is wrong with value, in words, or None."""
+        return None if isinstance(value, self.types) else _not(value, self.kind)
+
+    def describe(self, default=MISSING):
+        """This field as JSON Schema: what it does, its default, and what it takes."""
+        out = {"description": self.about} if self.about else {}
+        if default is not MISSING:
+            out["default"] = default
+        out.update(self.shape())
+        return out
+
+    def shape(self):
+        return {}
+
+
+class Text(Field):
+    kind = "text in quotes"
+    types = (str,)
+
+    def shape(self):
+        return {"type": "string"}
+
+
+class Choice(Field):
+    types = (str,)
+
+    def __init__(self, options, about=""):
+        super().__init__(about)
+        self.options = options
+        self.kind = "one of " + ", ".join(json.dumps(option) for option in options)
+
+    def problem(self, value):
+        return None if value in self.options else _not(value, self.kind)
+
+    def shape(self):
+        return {"enum": list(self.options)}
+
+
+class Number(Field):
+    types = (int, float)
+
+    def __init__(self, about="", whole=False, low=None, high=None):
+        super().__init__(about)
+        self.whole, self.low, self.high = whole, low, high
+        self.kind = "a whole number" if whole else "a number"
+        if low is not None and high is not None:
+            self.kind += " from %s to %s" % (low, high)
+        elif low is not None:
+            self.kind += " of %s or more" % low
+
+    def problem(self, value):
+        fits = (
+            isinstance(value, self.types) and not isinstance(value, bool) and _finite(value)
+            and not (self.whole and value != int(value))
+            and not (self.low is not None and value < self.low)
+            and not (self.high is not None and value > self.high)
+        )
+        return None if fits else _not(value, self.kind)
+
+    def clean(self, value):
+        # JSON may write a whole number as 2.0.
+        return int(value) if self.whole else value
+
+    def shape(self):
+        out = {"type": "integer" if self.whole else "number"}
+        if self.low is not None:
+            out["minimum"] = self.low
+        if self.high is not None:
+            out["maximum"] = self.high
+        return out
+
+
+class Color(Field):
+    kind = "a colour"
+    types = (int, str)
+
+    def problem(self, value):
+        try:
+            color.parse(value)
+        except ValueError as reason:
+            return "%s is not a colour (%s)" % (_shown(value), reason)
+        return None
+
+    def shape(self):
+        return {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 255}, {"type": "string", "pattern": color.PATTERN}]}
+
+
+class Object(Field):
+    """Named settings. Those the Config leaves out keep their defaults; required ones must be there."""
+
+    kind = "a set of settings in { }"
+    types = (dict,)
+
+    def __init__(self, fields, about="", required=()):
+        super().__init__(about)
+        self.fields, self.required = fields, required
+
+    def check(self, value, default, where, warnings):
+        if not isinstance(value, dict):
+            _warn(warnings, where, self.problem(value), default)
+            return default
+        out = dict(default) if isinstance(default, dict) else {}
+        for key, item in value.items():
+            path = "%s.%s" % (where, key) if where else key
+            if key not in self.fields:
+                _warn(warnings, path, "not a setting purrline knows", MISSING)
+                continue
+            checked = self.fields[key].check(item, out.get(key, MISSING), path, warnings)
+            if checked is MISSING:
+                out.pop(key, None)
+            else:
+                out[key] = checked
+        missing = [key for key in self.required if key not in out]
+        if missing:
+            # A required value that was there but bad has had its warning already.
+            for key in missing:
+                if key not in value:
+                    _warn(warnings, where, "needs %s" % key, default)
+            return default
+        return out
+
+    def describe(self, default=MISSING):
+        # A group's default is its fields' defaults, given with each field.
+        out = super().describe()
+        out["properties"] = {
+            key: field.describe(default.get(key, MISSING) if isinstance(default, dict) else MISSING)
+            for key, field in self.fields.items()
+        }
+        return out
+
+    def shape(self):
+        out = {"type": "object", "additionalProperties": False}
+        if self.required:
+            out["required"] = list(self.required)
+        return out
+
+
+class List(Field):
+    """Items in order. A bad item is left out; a list left shorter than at_least falls back whole."""
+
+    kind = "a list in [ ]"
+    types = (list,)
+
+    def __init__(self, item, about="", at_least=0):
+        super().__init__(about)
+        self.item, self.at_least = item, at_least
+
+    def check_item(self, value, index, count, where, warnings):
+        return self.item.check(value, MISSING, "%s[%d]" % (where, index), warnings)
+
+    def check(self, value, default, where, warnings):
+        if not isinstance(value, list):
+            _warn(warnings, where, self.problem(value), default)
+            return default
+        out = [self.check_item(item, i, len(value), where, warnings) for i, item in enumerate(value)]
+        out = [item for item in out if item is not MISSING]
+        if len(out) < self.at_least:
+            _warn(warnings, where, "needs at least %d" % self.at_least, default)
+            return default
+        return out
+
+    def shape(self):
+        out = {"type": "array", "items": self.item.describe()}
+        if self.at_least:
+            out["minItems"] = self.at_least
+        return out
+
+
+class Thresholds(List):
+    """[{up_to, color}, ...]: the first entry whose up_to (inclusive) the number fits under wins."""
+
+    def __init__(self, about=""):
+        entry = {"up_to": Number("Up to this number (inclusive)."), "color": Color("The colour.")}
+        super().__init__(Object(entry, required=("color",)), about, at_least=1)
+        self.inner = Object(entry, required=("up_to", "color"))
+
+    def check_item(self, value, index, count, where, warnings):
+        # Only the last entry may leave up_to out (to catch everything above). Checked before the
+        # entry itself, so a missing up_to gets one warning that says why.
+        where = "%s[%d]" % (where, index)
+        if index == count - 1:
+            return self.item.check(value, MISSING, where, warnings)
+        if isinstance(value, dict) and "up_to" not in value:
+            _warn(warnings, where, "only the last entry may leave up_to out", MISSING)
+            return MISSING
+        return self.inner.check(value, MISSING, where, warnings)
+
+
+class AnyOf(Field):
+    """One of several fields, picked by the value's JSON type (text, number, object or list)."""
+
+    def __init__(self, *options, about=""):
+        super().__init__(about)
+        self.options = options
+        self.kind = " or ".join(option.kind for option in options)
+
+    def check(self, value, default, where, warnings):
+        for option in self.options:
+            if isinstance(value, option.types):
+                return option.check(value, default, where, warnings)
+        _warn(warnings, where, _not(value, self.kind), default)
+        return default
+
+    def shape(self):
+        return {"anyOf": [option.describe() for option in self.options]}
+
+
+def _numbered(about):
+    return AnyOf(
+        Color(), Thresholds(),
+        about=about + ' One colour, or a list [{"up_to": n, "color": c}, ...] to follow the number:'
+        " the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
+    )
+
+
+_CUSTOM_TEXT = Object(
+    {"text": Text("The text."), "color": Color("Its colour. Left out: the terminal's own.")},
+    required=("text",),
+    about='Text with a colour: {"text": ..., "color": ...}.',
+)
+_PIECE = AnyOf(Text(), _CUSTOM_TEXT, List(AnyOf(Text(), _CUSTOM_TEXT)))
+
+
+def _group(which):
+    return Object({
+        "segments": List(
+            AnyOf(Choice(("mascot", "five_hour", "seven_day", "context")), _CUSTOM_TEXT),
+            about="The Segments on the %s, in order: mascot, five_hour, seven_day, context,"
+            ' or custom text {"text": ..., "color": ...}.' % which,
+        ),
+        "separator": AnyOf(*_PIECE.options, about='Drawn between two Segments: text, {"text", "color"}, or a list of those.'),
+    }, about="The %s Group." % which)
+
+
+def _window(name):
+    return Object({
+        "label": Text("The %s meter's label." % name),
+        "reset_format": Text(
+            "How the %s Reset time is written: strftime codes like %%a %%I:%%M %%p; %%-I and the like drop the leading zero." % name
+        ),
+    }, about="The %s Usage meter." % name)
+
+
+THEME = Object({
+    "$schema": Text("Where editors find the JSON Schema for this file, for autocomplete. purrline ignores it."),
+    "version": Number("The Config's schema version. Left out: the current one.", whole=True, low=1),
+    # Checked by config.resolve against the Presets purrline ships; here for the documentation.
+    "preset": Text("The Preset under this Config. One field switches the whole look; the Config changes what it names."),
+    "layout": Object({
+        "left": _group("left"),
+        "right": _group("right"),
+        # Ceilings: spaces are drawn by the count, and a huge one fills the memory, not the line.
+        "min_gap": Number("Fewest spaces between the left and right Groups.", whole=True, low=0, high=1000),
+        "margin": Number(
+            "Columns kept free after the right Group, at the terminal's right edge.", whole=True, low=0, high=1000
+        ),
+        "fallback_width": Number("Terminal width to assume when it can't be found out.", whole=True, low=1, high=1000),
+    }, about="Where the Segments go."),
+    "mascot": Object({
+        "color": Color("The Mascot's colour, and its Extras' unless extra_color is set."),
+        "extra_color": Color("The Extras' own colour. Left out: the Mascot's colour."),
+        "interval": Number(
+            "Seconds each Frame stays unless it has its own duration. Rounded to whole seconds: Claude Code redraws once a second.",
+            low=0,
+        ),
+        "frames": List(Object({
+            "text": Text("The Mascot in this Frame."),
+            "extra": Text("A symbol drawn after it, like ♪."),
+            "duration": Number("Seconds this Frame stays, instead of the interval.", low=0),
+        }, required=("text",)), at_least=1, about="The Idle loop: its Frames, in order."),
+    }, about="The animated text character."),
+    "usage": Object({
+        "parts": List(
+            Choice(("label", "bar", "percentage", "reset_time")),
+            about="The Parts each Usage meter shows, in order: label, bar, percentage, reset_time.",
+        ),
+        "between_parts": Text("Drawn between two Parts."),
+        "label_color": _numbered("The label's colour."),
+        "percent_suffix": Text("Drawn after the percentage."),
+        "percent_color": _numbered("The percentage's colour."),
+        "bar": Object({
+            "length": Number("Cells in the Bar.", whole=True, low=1, high=100),
+            "filled": Text("A full cell."),
+            "empty": Text("An empty cell."),
+            "partial": List(
+                Text(),
+                about="Glyphs for a part-filled cell, least filled first, like ▏▎▍▌▋▊▉. Empty: cells are full or empty.",
+            ),
+            "filled_color": _numbered("Full and part-filled cells' colour."),
+            "empty_color": _numbered("Empty cells' colour."),
+        }, about="The Bar, which fills with the percentage."),
+        "reset_icon": Text("Drawn before the Reset time."),
+        "reset_color": _numbered("The Reset time's colour."),
+        "windows": Object(
+            {"five_hour": _window("5-hour"), "seven_day": _window("7-day")},
+            about="What differs between the two Usage meters.",
+        ),
+    }, about="The Usage meters: how much of the 5-hour and 7-day limits is used."),
+    "context": Object({
+        "number": Object({
+            "from": Number("Counts from this on are shortened.", whole=True, low=0),
+            "divide_by": Number("A shortened count is divided by this.", whole=True, low=1),
+            "decimals": Number("Decimals in a shortened count.", whole=True, low=0, high=6),
+            "point": Text("The decimal point."),
+            "suffix": Text("Drawn after a shortened count, like k."),
+        }, about="How the count is written, such as 106.6k."),
+        "color": _numbered("The count's colour."),
+    }, about="The Context counter: tokens in the context window right now."),
+}, about="A purrline Config: any part of a Theme, laid over the Preset it picks.")
+
+
+def json_schema():
+    """The JSON Schema of a Config, with the Default theme's values as defaults."""
+    out = {"$schema": "http://json-schema.org/draft-07/schema#", "title": "purrline Config"}
+    out.update(THEME.describe(load_preset(DEFAULT_PRESET)))
+    out["properties"]["preset"].update(enum=preset_names(), default=DEFAULT_PRESET)
+    return out
+
+
+if __name__ == "__main__":
+    print(json.dumps(json_schema(), indent=2, ensure_ascii=False))

@@ -5,6 +5,7 @@ Runs purrline as a subprocess, the way Claude Code runs it, with a fixed clock.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,13 +34,22 @@ def config_file(config):
     return f.name
 
 
+# An empty home for every run, so no test reads or writes the real ~/.claude.
+EMPTY_HOME = tempfile.mkdtemp()
+unittest.addModuleCleanup(shutil.rmtree, EMPTY_HOME)
+
+
 def run_purrline(args, stdin=b"", now=NOW, columns=120, env=None, config=None):
-    full_env = {"PATH": os.environ.get("PATH", ""), "TZ": "UTC", "PURRLINE_NOW": str(now)}
+    full_env = {
+        "PATH": os.environ.get("PATH", ""), "TZ": "UTC", "PURRLINE_NOW": str(now),
+        "HOME": EMPTY_HOME, "CLAUDE_CONFIG_DIR": os.path.join(EMPTY_HOME, ".claude"),
+    }
     if columns is not None:
         full_env["COLUMNS"] = str(columns)
     if config is not None:
         full_env["PURRLINE_CONFIG"] = config_file(config)
     full_env.update(env or {})
+    full_env = {name: value for name, value in full_env.items() if value is not None}
     return subprocess.run(
         [sys.executable, BIN] + args,
         input=stdin,
@@ -206,6 +216,76 @@ class ConfigTest(unittest.TestCase):
         line = render(FULL, config=config)
         five = FIVE.replace("5h", "five")
         self.assertTrue(line.endswith(five + SEP + WEEK + SEP + TOKENS + "\n"), repr(line))
+
+    def write_config(self, folder, config):
+        os.makedirs(os.path.join(folder, "purrline"))
+        with open(os.path.join(folder, "purrline", "config.json"), "w", encoding="utf-8") as f:
+            json.dump(config, f)
+
+    def test_the_config_lives_in_the_claude_config_dir(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.write_config(folder, {"usage": {"windows": {"five_hour": {"label": "five"}}}})
+            line = render(FULL, env={"CLAUDE_CONFIG_DIR": folder})
+        self.assertIn(FIVE.replace("5h", "five"), line)
+
+    def test_without_a_claude_config_dir_the_config_lives_in_home_dot_claude(self):
+        with tempfile.TemporaryDirectory() as home:
+            self.write_config(os.path.join(home, ".claude"), {"usage": {"windows": {"five_hour": {"label": "five"}}}})
+            line = render(FULL, env={"HOME": home, "CLAUDE_CONFIG_DIR": None})
+        self.assertIn(FIVE.replace("5h", "five"), line)
+
+    def test_purrline_config_names_another_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.write_config(folder, {"usage": {"windows": {"five_hour": {"label": "five"}}}})
+            line = render(FULL, env={"CLAUDE_CONFIG_DIR": folder}, config={"usage": {"windows": {"five_hour": {"label": "V"}}}})
+        self.assertIn(FIVE.replace("5h", "V"), line)
+
+    def test_a_bad_value_draws_its_default_and_nothing_else(self):
+        self.assertEqual(render(FULL, config={"usage": {"label_color": "#fff"}, "mascot": {"frames": "x"}}), render(FULL))
+
+    def log_after(self, folder, *configs):
+        """The warnings log after drawing the line once per Config, each written to the usual place in turn."""
+        os.makedirs(os.path.join(folder, "purrline"), exist_ok=True)
+        for second, config in enumerate(configs):
+            with open(os.path.join(folder, "purrline", "config.json"), "w", encoding="utf-8") as f:
+                json.dump(config, f)
+            result = run_purrline([], stdin=json.dumps(FULL).encode("utf-8"), now=NOW + second, env={"CLAUDE_CONFIG_DIR": folder})
+            self.assertEqual((result.returncode, result.stderr), (0, b""))
+        try:
+            with open(os.path.join(folder, "purrline", "warnings.log"), encoding="utf-8") as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    def test_problems_go_to_the_warnings_log_once_per_config_change(self):
+        bad = {"usage": {"label_color": "#fff"}}
+        worse = {"usage": {"label_color": "#fff"}, "mascot": {"interval": "fast"}}
+        with tempfile.TemporaryDirectory() as folder:
+            log = self.log_after(folder, bad, bad, bad, worse, worse, bad)
+        self.assertEqual(log.count("usage.label_color"), 3, log)
+        self.assertEqual(log.count("mascot.interval"), 1, log)
+        self.assertIn("2026-11-30 05:20:00", log)
+
+    def test_a_good_config_writes_no_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(self.log_after(folder, {"mascot": {"color": "red"}}))
+
+    def test_preview_shows_the_problems_under_the_line_and_logs_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = run_purrline(["preview", "--config", config_file({"usage": {"label_color": "#fff"}})],
+                                  env={"CLAUDE_CONFIG_DIR": folder})
+            self.assertEqual(os.listdir(folder), [])
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("5h", result.stdout.decode("utf-8"))
+        self.assertIn("usage.label_color", result.stderr.decode("utf-8"))
+
+    def test_preview_with_a_config_holding_null_warns_and_leaves_your_own_config_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.write_config(folder, {"usage": {"label_color": "red"}})
+            result = run_purrline(["preview", "--config", config_file(None)], env={"CLAUDE_CONFIG_DIR": folder})
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn("\033[31m5h", result.stdout.decode("utf-8"))
+        self.assertIn("null", result.stderr.decode("utf-8"))
 
     def test_a_list_in_the_config_replaces_the_whole_list(self):
         config = {"mascot": {"frames": [{"text": "cat"}]}}

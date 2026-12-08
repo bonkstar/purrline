@@ -1,0 +1,248 @@
+"""Config loading seam: Config and Preset files in, the resolved Theme and its warnings out."""
+import copy
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+from purrline import config
+from purrline.clock import format_time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KITTY_FILE = os.path.join(ROOT, "presets", "kitty.json")
+with open(KITTY_FILE, encoding="utf-8") as f:
+    KITTY = json.load(f)
+
+
+def kitty_with(change):
+    """The Default theme with change(theme) applied to a copy."""
+    theme = copy.deepcopy(KITTY)
+    change(theme)
+    return theme
+
+
+class StackTest(unittest.TestCase):
+    def test_an_empty_config_gives_the_default_theme(self):
+        self.assertEqual(config.resolve({}), (KITTY, []))
+
+    def test_a_preset_sits_between_the_default_theme_and_the_config(self):
+        with tempfile.TemporaryDirectory() as presets:
+            shutil.copy(KITTY_FILE, presets)
+            with open(os.path.join(presets, "plain.json"), "w", encoding="utf-8") as f:
+                json.dump({"mascot": {"color": "green", "interval": 2}}, f)
+            theme, warnings = config.resolve({"preset": "plain", "mascot": {"color": "red"}}, presets_dir=presets)
+        self.assertEqual(warnings, [])
+        self.assertEqual(theme["mascot"]["color"], "red")
+        self.assertEqual(theme["mascot"]["interval"], 2)
+        self.assertEqual(theme["mascot"]["frames"], KITTY["mascot"]["frames"])
+
+    def test_naming_the_kitty_preset_is_the_default_theme(self):
+        self.assertEqual(config.resolve({"preset": "kitty"}), (KITTY, []))
+
+
+class ValidationTest(unittest.TestCase):
+    def assertFallsBack(self, given, expected, *named):
+        """given resolves to expected, with one warning per name in named, each naming its field."""
+        theme, warnings = config.resolve(given)
+        self.assertEqual(theme, expected)
+        self.assertEqual(len(warnings), len(named), warnings)
+        for name, warning in zip(named, warnings):
+            self.assertIn(name, warning)
+
+    def test_the_default_theme_passes_its_own_checks(self):
+        self.assertEqual(config.resolve(KITTY), (KITTY, []))
+
+    def test_a_bad_value_falls_back_to_its_default_and_the_rest_is_kept(self):
+        self.assertFallsBack(
+            {"mascot": {"interval": "fast", "color": "red"}},
+            kitty_with(lambda t: t["mascot"].update(color="red")),
+            "mascot.interval",
+        )
+
+    def test_an_unknown_setting_is_left_out(self):
+        self.assertFallsBack({"mascot": {"colour": "red"}}, KITTY, "mascot.colour")
+
+    def test_numbers_are_checked_for_kind_and_range(self):
+        for bad in ["6", True, -1, 2.5, None]:
+            with self.subTest(bad=bad):
+                self.assertFallsBack({"usage": {"bar": {"length": bad}}}, KITTY, "usage.bar.length")
+
+    def test_every_colour_shape_is_checked(self):
+        for bad in ["#fff", "#gggggg", "pinkish", "red blue", "300", 256, -1, 1.5, True, [], {}]:
+            with self.subTest(bad=bad):
+                self.assertFallsBack({"usage": {"label_color": bad}}, KITTY, "usage.label_color")
+        for good in ["#FF8800", "bold", "", 7, "7", "dim italic red", "bright_black bold"]:
+            with self.subTest(good=good):
+                self.assertFallsBack(
+                    {"usage": {"label_color": good}}, kitty_with(lambda t: t["usage"].update(label_color=good))
+                )
+
+    def test_a_threshold_list_drops_its_bad_entries(self):
+        given = [{"up_to": 10, "color": "red"}, {"up_to": "x", "color": "blue"}, {"up_to": 20}, {"color": "green"}]
+        theme, warnings = config.resolve({"context": {"color": given}})
+        self.assertEqual(theme["context"]["color"], [{"up_to": 10, "color": "red"}, {"color": "green"}])
+        self.assertEqual(len(warnings), 2, warnings)
+        self.assertIn("context.color[1]", warnings[0])
+        self.assertIn("context.color[2]", warnings[1])
+
+    def test_only_the_last_threshold_may_leave_up_to_out(self):
+        theme, warnings = config.resolve({"context": {"color": [{"color": "red"}, {"color": "green"}]}})
+        self.assertEqual(theme["context"]["color"], [{"color": "green"}])
+        self.assertIn("context.color[0]", warnings[0])
+
+    def test_a_bad_list_item_is_left_out_and_the_others_kept(self):
+        given = [{"text": "a"}, {"text": "b", "duration": "long"}, "c", {"txt": "d"}]
+        theme, warnings = config.resolve({"mascot": {"frames": given}})
+        self.assertEqual(theme["mascot"]["frames"], [{"text": "a"}, {"text": "b"}])
+        self.assertEqual(len(warnings), 4, warnings)  # duration; "c"; txt unknown; text missing
+        for warning, index in zip(warnings, [1, 2, 3, 3]):
+            self.assertIn("mascot.frames[%d]" % index, warning)
+
+    def test_a_list_left_too_short_falls_back_to_its_default(self):
+        self.assertFallsBack({"mascot": {"frames": []}}, KITTY, "mascot.frames")
+
+    def test_layout_segments_and_separators_are_checked(self):
+        layout = {"right": {"segments": ["context", "clock", {"text": "hi", "color": "blu"}], "separator": [" ", 5]}}
+        theme, warnings = config.resolve({"layout": layout})
+        self.assertEqual(theme["layout"]["right"]["segments"], ["context", {"text": "hi"}])
+        self.assertEqual(theme["layout"]["right"]["separator"], [" "])
+        self.assertEqual(len(warnings), 3, warnings)
+
+    def test_a_number_too_big_to_compute_with_falls_back(self):
+        self.assertFallsBack({"mascot": {"interval": 10 ** 400}}, KITTY, "mascot.interval")
+
+    def test_layout_numbers_have_a_ceiling(self):
+        # Spaces are drawn by the count: a huge gap or width would fill the memory, not the line.
+        for key in ("min_gap", "margin", "fallback_width"):
+            with self.subTest(key=key):
+                self.assertFallsBack({"layout": {key: 10 ** 11}}, KITTY, "layout." + key)
+
+    def test_an_unknown_preset_gives_the_default_theme(self):
+        self.assertFallsBack({"preset": "nope"}, KITTY, "preset")
+
+    def test_a_config_that_is_not_an_object_gives_the_default_theme(self):
+        self.assertFallsBack([1, 2], KITTY, "Config")
+
+
+def renamed(settings, old, new):
+    return {(new if key == old else key): value for key, value in settings.items()}
+
+
+# A made-up history: version 1 called the Mascot "cat", version 2 spelt its colour "colour".
+MADE_UP_STEPS = [
+    lambda c: renamed(c, "cat", "mascot"),
+    lambda c: dict(c, mascot=renamed(c["mascot"], "colour", "color")) if "mascot" in c else c,
+]
+
+
+class MigrationTest(unittest.TestCase):
+    def test_an_older_config_is_upgraded_step_by_step(self):
+        for given in ({"version": 1, "cat": {"colour": "red"}}, {"version": 2, "mascot": {"colour": "red"}}):
+            with self.subTest(given=given):
+                theme, warnings = config.resolve(given, migrations=MADE_UP_STEPS)
+                self.assertEqual(warnings, [])
+                self.assertEqual(theme["mascot"]["color"], "red")
+                self.assertEqual(theme["version"], 3)
+
+    def test_a_config_without_a_version_is_read_as_the_current_one(self):
+        theme, warnings = config.resolve({"mascot": {"color": "red"}}, migrations=MADE_UP_STEPS)
+        self.assertEqual((theme["mascot"]["color"], theme["version"], warnings), ("red", 3, []))
+
+    def test_an_unknown_version_is_read_as_the_current_one_with_a_warning(self):
+        for version in (4, 0, "2"):
+            with self.subTest(version=version):
+                theme, warnings = config.resolve({"version": version, "mascot": {"color": "red"}}, migrations=MADE_UP_STEPS)
+                self.assertEqual((theme["mascot"]["color"], theme["version"]), ("red", 3))
+                self.assertEqual(len(warnings), 1)
+                self.assertIn("version", warnings[0])
+
+    def test_the_shipped_config_version_is_1(self):
+        self.assertEqual(config.resolve({})[0]["version"], 1)
+
+
+def properties(schema_part, where=""):
+    """Every named field in a JSON Schema, with where it sits, objects inside lists and any-ofs too."""
+    for key, part in schema_part.get("properties", {}).items():
+        yield where + key, part
+        yield from properties(part, where + key + ".")
+    for part in schema_part.get("anyOf", []) + ([schema_part["items"]] if "items" in schema_part else []):
+        yield from properties(part, where)
+
+
+class SchemaFileTest(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(ROOT, "config.schema.json"), encoding="utf-8") as f:
+            self.shipped = json.load(f)
+
+    def test_the_shipped_json_schema_is_made_from_the_schema_source(self):
+        from purrline import schema
+        self.assertEqual(self.shipped, schema.json_schema(), "run: python3 -m purrline.schema > config.schema.json")
+
+    def test_every_field_has_a_description_and_the_default_theme_s_value_as_default(self):
+        named = dict(properties(self.shipped))
+        for where, part in named.items():
+            with self.subTest(where=where):
+                self.assertTrue(part.get("description"))
+        for where in ("mascot.frames", "usage.bar.length", "context.color", "layout.right.separator"):
+            with self.subTest(where=where):
+                value = KITTY
+                for key in where.split("."):
+                    value = value[key]
+                self.assertEqual(named[where]["default"], value)
+        self.assertEqual(named["preset"]["enum"], ["kitty"])
+
+
+class LogTest(unittest.TestCase):
+    def test_the_log_keeps_its_newest_lines_within_its_size_cap(self):
+        with tempfile.TemporaryDirectory() as folder:
+            environ = {"CLAUDE_CONFIG_DIR": folder}
+            for n in range(300):
+                config.log_warnings(["x" * 500 + " problem number %d" % n], environ, 1796016000 + n)
+            with open(os.path.join(folder, "purrline", "warnings.log"), "rb") as f:
+                log = f.read()
+        self.assertLessEqual(len(log), config.LOG_LIMIT)
+        self.assertGreater(len(log), config.LOG_LIMIT // 4)
+        self.assertTrue(log.endswith(b"problem number 299\n"), log[-100:])
+        self.assertIn(b"problem number", log.splitlines()[0] + log.splitlines()[1])
+
+    def test_one_entry_past_the_size_cap_keeps_its_time_and_first_warnings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            environ = {"CLAUDE_CONFIG_DIR": folder}
+            config.log_warnings(["an older problem"], environ, 1796016000)
+            config.log_warnings(["problem number %d" % n for n in range(10000)], environ, 1796016001)
+            with open(os.path.join(folder, "purrline", "warnings.log"), "rb") as f:
+                log = f.read()
+        self.assertLessEqual(len(log), config.LOG_LIMIT)
+        lines = log.decode("utf-8").splitlines()
+        self.assertEqual(lines[0], format_time("%Y-%m-%d %H:%M:%S", 1796016001))
+        self.assertEqual(lines[1], "  problem number 0")
+        self.assertTrue(log.endswith(b"\n"))
+
+
+class FileTest(unittest.TestCase):
+    def load(self, text):
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, "purrline"))
+            if text is not None:
+                with open(os.path.join(folder, "purrline", "config.json"), "w", encoding="utf-8") as f:
+                    f.write(text)
+            return config.load({"CLAUDE_CONFIG_DIR": folder})
+
+    def test_no_config_file_gives_the_default_theme_quietly(self):
+        self.assertEqual(self.load(None), (KITTY, []))
+
+    def test_a_config_file_holding_null_gives_the_default_theme_and_a_warning(self):
+        theme, warnings = self.load("null")
+        self.assertEqual(theme, KITTY)
+        self.assertEqual(len(warnings), 1, warnings)
+
+    def test_a_config_file_that_is_not_json_gives_the_default_theme_and_a_warning(self):
+        theme, warnings = self.load('{"mascot": ')
+        self.assertEqual(theme, KITTY)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("config.json", warnings[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

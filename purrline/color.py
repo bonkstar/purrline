@@ -1,4 +1,5 @@
 """Colours as terminal escape codes. Which colour goes where is the Theme's business."""
+import re
 
 _NAMED = {
     "black": 30, "red": 31, "green": 32, "yellow": 33,
@@ -8,6 +9,13 @@ _NAMED = {
 }
 _STYLES = {"bold": "1", "dim": "2", "italic": "3"}
 _RESET = "\033[0m"
+_HEX = re.compile(r"#[0-9a-fA-F]{6}")
+_WITH_STYLES = "plus bold, dim or italic if wanted"
+HELP = "use a name like bright_white, #rrggbb or a code 0-255, " + _WITH_STYLES
+_STYLE_WORD = "(?:%s)" % "|".join(_STYLES)
+_COLOR_WORD = "(?:%s|#[0-9a-fA-F]{6}|25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])" % "|".join(_NAMED)
+# The colour words parse() takes, as a regular expression for the JSON Schema: styles, at most one colour.
+PATTERN = r"^\s*(?:{s}\s+)*(?:(?:{c}|{s})(?:\s+{s})*)?\s*$".format(s=_STYLE_WORD, c=_COLOR_WORD)
 # xterm's 256 colours: a 6x6x6 cube from code 16 on these levels, then 24 greys from code 232.
 _CUBE_LEVELS = (0, 95, 135, 175, 215, 255)
 
@@ -18,6 +26,42 @@ def _nearest_256(rgb):
     candidates = [(16 + 36 * cube[0] + 6 * cube[1] + cube[2], [_CUBE_LEVELS[i] for i in cube])]
     candidates += [(232 + i, [8 + 10 * i] * 3) for i in range(24)]
     return min(candidates, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], rgb)))[0]
+
+
+def _code_256(number):
+    if not 0 <= number <= 255:
+        raise ValueError(HELP)
+    return "38;5;%d" % number
+
+
+def _word(word):
+    """One colour word as an escape code, or as (r, g, b) for #rrggbb, whose code depends on the terminal."""
+    if word in _NAMED:
+        return str(_NAMED[word])
+    if word.isascii() and word.isdigit():
+        return _code_256(int(word))
+    if _HEX.fullmatch(word):
+        return tuple(int(word[i:i + 2], 16) for i in (1, 3, 5))
+    raise ValueError(HELP)
+
+
+def parse(color):
+    """A Theme colour as (style codes, colour), the colour an escape code, (r, g, b), or None.
+
+    A colour is a 256-colour code (a number), or words: at most one colour word (one of the 16 standard
+    names, #rrggbb, or a 256-colour code) plus bold, dim, italic. No colour word (an empty string, or
+    styles alone) leaves the terminal's own colour. Anything else raises ValueError, in plain words.
+    """
+    if isinstance(color, int) and not isinstance(color, bool):
+        return [], _code_256(color)
+    if not isinstance(color, str):
+        raise ValueError(HELP)
+    words = color.split()
+    styles = [code for name, code in _STYLES.items() if name in words]
+    colors = [_word(word) for word in words if word not in _STYLES]
+    if len(colors) > 1:
+        raise ValueError("one colour at a time, " + _WITH_STYLES)
+    return styles, (colors[0] if colors else None)
 
 
 def pick(color, number):
@@ -40,29 +84,13 @@ class Painter:
     def __init__(self, truecolor):
         self.truecolor = truecolor
 
-    def _color_code(self, word):
-        """The escape code for a colour word: one of the 16 standard names, a 256-colour code, or #rrggbb."""
-        if word.isdigit():
-            return "38;5;" + word
-        if word.startswith("#"):
-            rgb = [int(word[i:i + 2], 16) for i in (1, 3, 5)]
-            if self.truecolor:
-                return "38;2;%d;%d;%d" % tuple(rgb)
-            return "38;5;%d" % _nearest_256(rgb)
-        return str(_NAMED[word])
-
-    def _parse(self, color):
-        """A Theme colour as (style codes, colour code or None).
-
-        A colour is a 256-colour code (a number), or words: at most one colour word plus bold, dim, italic.
-        No colour word (an empty string, or styles alone) leaves the terminal's own colour.
-        """
-        if isinstance(color, int):
-            return [], "38;5;%d" % color
-        words = color.split()
-        styles = [code for name, code in _STYLES.items() if name in words]
-        colors = [self._color_code(word) for word in words if word not in _STYLES]
-        return styles, (colors[-1] if colors else None)
+    def _escape(self, color):
+        """A parsed colour's escape code; #rrggbb drops to the nearest 256 colour without truecolour."""
+        if color is None or isinstance(color, str):
+            return color
+        if self.truecolor:
+            return "38;2;%d;%d;%d" % color
+        return "38;5;%d" % _nearest_256(color)
 
     def paint(self, spans):
         """Colour a run of (text, color) spans: each span opens with its colour, one reset closes the run.
@@ -70,8 +98,9 @@ class Painter:
         A span starts with a reset when what the last one switched on would carry over into it.
         """
         out, open_styles, open_color = [], [], None
-        for chunk, color in spans:
-            styles, code = self._parse(color)
+        for chunk, theme_color in spans:
+            styles, color = parse(theme_color)
+            code = self._escape(color)
             codes = styles + ([code] if code else [])
             if open_styles or (open_color and not code):
                 codes.insert(0, "0")
