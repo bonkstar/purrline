@@ -7,7 +7,8 @@
   "properties": {
     "$schema": {
       "description": "Where editors find the JSON Schema for this file, for autocomplete. purrline ignores it.",
-      "type": "string"
+      "type": "string",
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
     },
     "version": {
       "description": "The Config's schema version. Left out: the current one.",
@@ -78,7 +79,8 @@
                     "properties": {
                       "text": {
                         "description": "The text.",
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                       },
                       "color": {
                         "description": "Its colour. Left out: the terminal's own.",
@@ -111,7 +113,8 @@
               ],
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 {
                   "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -123,7 +126,8 @@
                   "properties": {
                     "text": {
                       "description": "The text.",
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     "color": {
                       "description": "Its colour. Left out: the terminal's own.",
@@ -146,7 +150,8 @@
                   "items": {
                     "anyOf": [
                       {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                       },
                       {
                         "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -158,7 +163,8 @@
                         "properties": {
                           "text": {
                             "description": "The text.",
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           "color": {
                             "description": "Its colour. Left out: the terminal's own.",
@@ -216,7 +222,8 @@
                     "properties": {
                       "text": {
                         "description": "The text.",
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                       },
                       "color": {
                         "description": "Its colour. Left out: the terminal's own.",
@@ -249,7 +256,8 @@
               ],
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 {
                   "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -261,7 +269,8 @@
                   "properties": {
                     "text": {
                       "description": "The text.",
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     "color": {
                       "description": "Its colour. Left out: the terminal's own.",
@@ -284,7 +293,8 @@
                   "items": {
                     "anyOf": [
                       {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                       },
                       {
                         "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -296,7 +306,8 @@
                         "properties": {
                           "text": {
                             "description": "The text.",
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           "color": {
                             "description": "Its colour. Left out: the terminal's own.",
@@ -447,11 +458,13 @@
             "properties": {
               "text": {
                 "description": "The Mascot in this Frame.",
-                "type": "string"
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
               },
               "extra": {
                 "description": "A symbol drawn after it, like ♪.",
-                "type": "string"
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
               },
               "duration": {
                 "description": "Seconds this Frame stays, instead of the interval.",
@@ -548,11 +561,13 @@
                       "properties": {
                         "text": {
                           "description": "The Mascot in this Frame.",
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                         },
                         "extra": {
                           "description": "A symbol drawn after it, like ♪.",
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                         },
                         "duration": {
                           "description": "Seconds this Frame stays, instead of the interval.",
@@ -658,7 +673,8 @@
         "between_parts": {
           "description": "Drawn between two Parts.",
           "default": " ",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "label_color": {
           "description": "The label's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
@@ -713,7 +729,8 @@
         "percent_suffix": {
           "description": "Drawn after the percentage.",
           "default": "%",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "percent_color": {
           "description": "The percentage's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
@@ -780,19 +797,22 @@
             "filled": {
               "description": "A full cell.",
               "default": "◆",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
             },
             "empty": {
               "description": "An empty cell.",
               "default": "◇",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
             },
             "partial": {
               "description": "Glyphs for a part-filled cell, least filled first, like ▏▎▍▌▋▊▉. Empty: cells are full or empty.",
               "default": [],
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
               }
             },
             "filled_color": {
@@ -900,7 +920,8 @@
               "default": "",
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 {
                   "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -912,7 +933,8 @@
                   "properties": {
                     "text": {
                       "description": "The text.",
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     "color": {
                       "description": "Its colour. Left out: the terminal's own.",
@@ -935,7 +957,8 @@
                   "items": {
                     "anyOf": [
                       {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                       },
                       {
                         "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -947,7 +970,8 @@
                         "properties": {
                           "text": {
                             "description": "The text.",
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           "color": {
                             "description": "Its colour. Left out: the terminal's own.",
@@ -975,7 +999,8 @@
               "default": "",
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 {
                   "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -987,7 +1012,8 @@
                   "properties": {
                     "text": {
                       "description": "The text.",
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     "color": {
                       "description": "Its colour. Left out: the terminal's own.",
@@ -1010,7 +1036,8 @@
                   "items": {
                     "anyOf": [
                       {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                       },
                       {
                         "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -1022,7 +1049,8 @@
                         "properties": {
                           "text": {
                             "description": "The text.",
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           "color": {
                             "description": "Its colour. Left out: the terminal's own.",
@@ -1050,7 +1078,8 @@
         "reset_icon": {
           "description": "Drawn before the Reset time.",
           "default": "↻ ",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "reset_color": {
           "description": "The Reset time's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
@@ -1115,12 +1144,14 @@
                 "label": {
                   "description": "The 5-hour meter's label.",
                   "default": "5h",
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 "reset_format": {
                   "description": "How the 5-hour Reset time is written: strftime codes like %a %I:%M %p; %-I and the like drop the leading zero.",
                   "default": "%-I:%M %p",
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 }
               }
             },
@@ -1132,12 +1163,14 @@
                 "label": {
                   "description": "The 7-day meter's label.",
                   "default": "7d",
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 "reset_format": {
                   "description": "How the 7-day Reset time is written: strftime codes like %a %I:%M %p; %-I and the like drop the leading zero.",
                   "default": "%a %-I:%M %p",
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 }
               }
             }
@@ -1177,12 +1210,14 @@
             "point": {
               "description": "The decimal point.",
               "default": ".",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
             },
             "suffix": {
               "description": "Drawn after a shortened count, like k.",
               "default": "k",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
             }
           }
         },
@@ -1288,7 +1323,8 @@
                         "properties": {
                           "text": {
                             "description": "The text.",
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           "color": {
                             "description": "Its colour. Left out: the terminal's own.",
@@ -1321,7 +1357,8 @@
                   ],
                   "anyOf": [
                     {
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     {
                       "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -1333,7 +1370,8 @@
                       "properties": {
                         "text": {
                           "description": "The text.",
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                         },
                         "color": {
                           "description": "Its colour. Left out: the terminal's own.",
@@ -1356,7 +1394,8 @@
                       "items": {
                         "anyOf": [
                           {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           {
                             "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -1368,7 +1407,8 @@
                             "properties": {
                               "text": {
                                 "description": "The text.",
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                               },
                               "color": {
                                 "description": "Its colour. Left out: the terminal's own.",
@@ -1421,7 +1461,8 @@
                         "properties": {
                           "text": {
                             "description": "The text.",
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           "color": {
                             "description": "Its colour. Left out: the terminal's own.",
@@ -1454,7 +1495,8 @@
                   ],
                   "anyOf": [
                     {
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     {
                       "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -1466,7 +1508,8 @@
                       "properties": {
                         "text": {
                           "description": "The text.",
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                         },
                         "color": {
                           "description": "Its colour. Left out: the terminal's own.",
@@ -1489,7 +1532,8 @@
                       "items": {
                         "anyOf": [
                           {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           {
                             "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -1501,7 +1545,8 @@
                             "properties": {
                               "text": {
                                 "description": "The text.",
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                               },
                               "color": {
                                 "description": "Its colour. Left out: the terminal's own.",
@@ -1639,11 +1684,13 @@
                 "properties": {
                   "text": {
                     "description": "The Mascot in this Frame.",
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                   },
                   "extra": {
                     "description": "A symbol drawn after it, like ♪.",
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                   },
                   "duration": {
                     "description": "Seconds this Frame stays, instead of the interval.",
@@ -1727,11 +1774,13 @@
                           "properties": {
                             "text": {
                               "description": "The Mascot in this Frame.",
-                              "type": "string"
+                              "type": "string",
+                              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                             },
                             "extra": {
                               "description": "A symbol drawn after it, like ♪.",
-                              "type": "string"
+                              "type": "string",
+                              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                             },
                             "duration": {
                               "description": "Seconds this Frame stays, instead of the interval.",
@@ -1830,7 +1879,8 @@
             },
             "between_parts": {
               "description": "Drawn between two Parts.",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
             },
             "label_color": {
               "description": "The label's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
@@ -1883,7 +1933,8 @@
             },
             "percent_suffix": {
               "description": "Drawn after the percentage.",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
             },
             "percent_color": {
               "description": "The percentage's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
@@ -1948,18 +1999,21 @@
                 "filled": {
                   "description": "A full cell.",
                   "default": "#",
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 "empty": {
                   "description": "An empty cell.",
                   "default": "-",
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 "partial": {
                   "description": "Glyphs for a part-filled cell, least filled first, like ▏▎▍▌▋▊▉. Empty: cells are full or empty.",
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                   }
                 },
                 "filled_color": {
@@ -2064,7 +2118,8 @@
                   "description": "Drawn before the first cell, like [: text, {\"text\", \"color\"}, or a list of those.",
                   "anyOf": [
                     {
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     {
                       "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -2076,7 +2131,8 @@
                       "properties": {
                         "text": {
                           "description": "The text.",
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                         },
                         "color": {
                           "description": "Its colour. Left out: the terminal's own.",
@@ -2099,7 +2155,8 @@
                       "items": {
                         "anyOf": [
                           {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           {
                             "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -2111,7 +2168,8 @@
                             "properties": {
                               "text": {
                                 "description": "The text.",
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                               },
                               "color": {
                                 "description": "Its colour. Left out: the terminal's own.",
@@ -2138,7 +2196,8 @@
                   "description": "Drawn after the last cell, like ]: text, {\"text\", \"color\"}, or a list of those.",
                   "anyOf": [
                     {
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     {
                       "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -2150,7 +2209,8 @@
                       "properties": {
                         "text": {
                           "description": "The text.",
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                         },
                         "color": {
                           "description": "Its colour. Left out: the terminal's own.",
@@ -2173,7 +2233,8 @@
                       "items": {
                         "anyOf": [
                           {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                           },
                           {
                             "description": "Text with a colour: {\"text\": ..., \"color\": ...}.",
@@ -2185,7 +2246,8 @@
                             "properties": {
                               "text": {
                                 "description": "The text.",
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                               },
                               "color": {
                                 "description": "Its colour. Left out: the terminal's own.",
@@ -2213,7 +2275,8 @@
             "reset_icon": {
               "description": "Drawn before the Reset time.",
               "default": "@ ",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
             },
             "reset_color": {
               "description": "The Reset time's colour. One colour, or a list [{\"up_to\": n, \"color\": c}, ...] to follow the number: the first entry whose up_to (inclusive) the number fits under wins; the last may leave up_to out.",
@@ -2276,11 +2339,13 @@
                   "properties": {
                     "label": {
                       "description": "The 5-hour meter's label.",
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     "reset_format": {
                       "description": "How the 5-hour Reset time is written: strftime codes like %a %I:%M %p; %-I and the like drop the leading zero.",
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     }
                   }
                 },
@@ -2291,11 +2356,13 @@
                   "properties": {
                     "label": {
                       "description": "The 7-day meter's label.",
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     },
                     "reset_format": {
                       "description": "How the 7-day Reset time is written: strftime codes like %a %I:%M %p; %-I and the like drop the leading zero.",
-                      "type": "string"
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                     }
                   }
                 }
@@ -2331,11 +2398,13 @@
                 },
                 "point": {
                   "description": "The decimal point.",
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 },
                 "suffix": {
                   "description": "Drawn after a shortened count, like k.",
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
                 }
               }
             },

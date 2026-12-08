@@ -1,4 +1,6 @@
 """Status line data + Theme -> the printed line."""
+import math
+
 from purrline.clock import format_time
 from purrline.color import pick
 from purrline.terminal import visible_width
@@ -36,12 +38,19 @@ def shown_percentage(used):
     return int("%.0f" % used)
 
 
-def _at_or_above(value, threshold):
-    """A count at or above the threshold. A number sent as text counts, as the Context counter reads it; no number doesn't."""
+def _number(value):
+    """A number from Claude Code's data (one sent as text counts), or None: what isn't one is treated as missing."""
     try:
-        return float(value) >= threshold
-    except (TypeError, ValueError):
-        return False
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _at_or_above(value, threshold):
+    """A count at or above the threshold; no number isn't."""
+    number = _number(value)
+    return number is not None and number >= threshold
 
 
 def _trigger_since(reaction, data, state, now):
@@ -59,7 +68,7 @@ def _trigger_since(reaction, data, state, now):
         on = _at_or_above(context.get("used_percentage" if percentage else "total_input_tokens"), threshold)
         return 0 if on else None
     if trigger == "high_usage":
-        used = ((data.get("rate_limits") or {}).get(reaction["window"]) or {}).get("used_percentage")
+        used = _number(((data.get("rate_limits") or {}).get(reaction["window"]) or {}).get("used_percentage"))
         return 0 if used is not None and shown_percentage(used) >= threshold else None
     if trigger == "error":
         happened = state.get("error")
@@ -109,10 +118,10 @@ def frame_clocks(theme, now):
 
 def usage_meter(theme, window, limits, ink, hidden):
     """A Usage meter for one rate-limit window, without the hidden Parts, or None when it has nothing to show."""
-    used = (limits.get(window) or {}).get("used_percentage")
+    used = _number((limits.get(window) or {}).get("used_percentage"))
     if used is None:
         return None
-    resets_at = limits[window].get("resets_at")
+    resets_at = _number(limits[window].get("resets_at"))
     labels = theme["windows"][window]
     pct = shown_percentage(used)  # Threshold colours follow the shown number.
     bar = theme["bar"]
@@ -164,7 +173,7 @@ def format_count(number_format, n):
 
 def context_counter(theme, context_window, ink):
     """Tokens in the context window right now, or None when Claude Code sent no count."""
-    tokens = context_window.get("total_input_tokens")
+    tokens = _number(context_window.get("total_input_tokens"))
     if tokens is None:
         return None
     tokens = int(tokens)
@@ -202,7 +211,8 @@ def render(data, theme, now, columns, ink, state=None):
     """
     layout = theme["layout"]
     state, hidden = state or {}, set()
-    for next_to_drop in layout["drop_order"] + [None]:
+    # Each name once: a name listed again has nothing left to take away, only a redraw to cost.
+    for next_to_drop in list(dict.fromkeys(layout["drop_order"])) + [None]:
         left = group(layout["left"], data, theme, now, ink, state, hidden)
         right = group(layout["right"], data, theme, now, ink, state, hidden)
         padding = columns - layout["margin"] - visible_width(left) - visible_width(right)

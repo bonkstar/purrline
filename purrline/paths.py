@@ -3,8 +3,17 @@ import os
 
 
 def claude_folder(environ):
-    """Claude Code's own folder: CLAUDE_CONFIG_DIR when its config lives elsewhere, else ~/.claude."""
-    return environ.get("CLAUDE_CONFIG_DIR") or os.path.join(environ.get("HOME") or os.path.expanduser("~"), ".claude")
+    """Claude Code's own folder: CLAUDE_CONFIG_DIR when its config lives elsewhere, else ~/.claude.
+
+    Always a full path: the Launcher's path in settings.json is run from whatever folder a project is in.
+    """
+    home = environ.get("HOME") or os.path.expanduser("~")
+    configured = environ.get("CLAUDE_CONFIG_DIR")
+    if not configured:
+        return os.path.join(home, ".claude")
+    if configured == "~" or configured.startswith("~/"):
+        configured = home + configured[1:]
+    return os.path.abspath(configured)
 
 
 def folder(environ):

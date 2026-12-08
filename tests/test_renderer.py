@@ -582,12 +582,26 @@ class NeverCrashTest(unittest.TestCase):
         return results[0].stdout.decode("utf-8"), log
 
     def test_a_failure_draws_the_minimal_line_with_the_percentages_it_can_read(self):
+        # A context_window that isn't a JSON object breaks the line; a percentage that isn't a number is left out.
         cases = [
             ({"five_hour": {"used_percentage": "abc"}}, " " * 105 + "62%"),
             ({"seven_day": {"used_percentage": [1]}}, " " * 105 + "37%"),
-            ({"context": "lots"}, " " * 99 + "37% | 62%"),
+            ({}, " " * 99 + "37% | 62%"),
         ]
         for change, line in cases:
+            with self.subTest(change=change):
+                data = json.loads(json.dumps(FULL))
+                data["context_window"] = "lots"
+                data["rate_limits"].update(change)
+                self.assertEqual(self.drawn(json.dumps(data).encode("utf-8"))[0], line + "\n")
+
+    def test_numbers_that_are_not_numbers_leave_their_segment_out(self):
+        cases = [
+            ({"five_hour": {"used_percentage": "abc"}}, "five_hour"),
+            ({"seven_day": {"used_percentage": float("nan")}}, "seven_day"),
+            ({"context": "lots"}, "context"),
+        ]
+        for change, gone in cases:
             with self.subTest(change=change):
                 data = json.loads(json.dumps(FULL))
                 for key, value in change.items():
@@ -595,11 +609,13 @@ class NeverCrashTest(unittest.TestCase):
                         data["context_window"]["total_input_tokens"] = value
                     else:
                         data["rate_limits"][key] = value
-                self.assertEqual(self.drawn(json.dumps(data).encode("utf-8"))[0], line + "\n")
+                line, log = self.drawn(json.dumps(data).encode("utf-8"))
+                self.assertTrue(line.startswith(PINK + MASCOT), line)  # Not the Minimal line.
+                self.assertEqual(log, "")
 
     def test_the_log_gets_the_failure_and_the_config_s_problems_in_one_entry_once(self):
         data = json.loads(json.dumps(FULL))
-        data["context_window"]["total_input_tokens"] = "lots"
+        data["context_window"] = "lots"
         _, log = self.drawn(json.dumps(data).encode("utf-8"), config={"usage": {"label_color": "#fff"}})
         self.assertEqual((log.count("Traceback"), log.count("usage.label_color")), (1, 1), log)
         # Every line after the entry's time is indented, so the log's size cap keeps entries whole.

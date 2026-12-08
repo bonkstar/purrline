@@ -95,9 +95,19 @@ class Field:
 class Text(Field):
     kind = "text in quotes"
     types = (str,)
+    # Control characters (escape codes, line breaks): they would reach the terminal as they are, and could do more
+    # there than draw. Colours come from the colour settings. Written as regex escapes, which JSON Schema's patterns
+    # read too, so config.schema.json shows them rather than holding the characters themselves.
+    CONTROL = r"\u0000-\u001f\u007f-\u009f"
+
+    def problem(self, value):
+        problem = super().problem(value)
+        if problem is None and re.search("[%s]" % self.CONTROL, value):
+            return "%s has a control character (an escape code or a line break), which purrline doesn't draw" % _shown(value)
+        return problem
 
     def shape(self):
-        return {"type": "string"}
+        return {"type": "string", "pattern": "^[^%s]*$" % self.CONTROL}
 
 
 class Choice(Field):
@@ -172,7 +182,8 @@ class Percentage(Field):
     PATTERN = r"^[0-9]+(\.[0-9]+)?%$"
 
     def problem(self, value):
-        fits = isinstance(value, str) and re.match(self.PATTERN, value) and float(value[:-1]) <= 100
+        # fullmatch: re's "$" also matches before a last line break, and "80%\n" isn't a percentage.
+        fits = isinstance(value, str) and re.fullmatch(self.PATTERN, value) and float(value[:-1]) <= 100
         return None if fits else _not(value, self.kind)
 
     def shape(self):
@@ -576,8 +587,9 @@ def reference():
         rows = field.rows(key, defaults.get(key, MISSING))
         if len(rows) == 1:
             top += rows
-        else:  # A group: what it is for, then its settings.
-            groups.append("### `%s`\n\n%s\n\n%s" % (key, field.about, _table(rows[1:])))
+        else:  # A group: what it is for, then its settings (all rows but its own, which it has only with an about).
+            settings = [row for row in rows if row[0] != key]
+            groups.append("\n\n".join(part for part in ("### `%s`" % key, field.about, _table(settings)) if part))
     return "\n\n".join(["### Top level\n\n" + _table(top)] + groups) + "\n"
 
 

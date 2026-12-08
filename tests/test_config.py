@@ -116,6 +116,17 @@ class ValidationTest(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertFallsBack({"usage": {"bar": {"length": bad}}}, KITTY, "usage.bar.length")
 
+    def test_text_with_a_control_character_falls_back(self):
+        for bad in ["%\x1b]0;a title\x07", "%\n"]:
+            with self.subTest(bad=bad):
+                self.assertFallsBack({"usage": {"percent_suffix": bad}}, KITTY, "usage.percent_suffix")
+
+    def test_a_percentage_with_a_line_break_after_it_is_not_one(self):
+        from purrline import schema
+
+        self.assertIsNotNone(schema.Percentage().problem("80%\n"))
+        self.assertIsNone(schema.Percentage().problem("80%"))
+
     def test_every_colour_shape_is_checked(self):
         for bad in ["#fff", "#gggggg", "pinkish", "red blue", "300", 256, -1, 1.5, True, [], {}]:
             with self.subTest(bad=bad):
@@ -370,6 +381,31 @@ class LogTest(unittest.TestCase):
         self.assertEqual(lines[0], format_time("%Y-%m-%d %H:%M:%S", 1796016001))
         self.assertEqual(lines[1], "  problem number 0")
         self.assertTrue(log.endswith(b"\n"))
+
+
+    def test_a_garbled_fingerprint_file_does_not_stop_the_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            environ = {"CLAUDE_CONFIG_DIR": folder}
+            os.makedirs(os.path.join(folder, "purrline"))
+            with open(os.path.join(folder, "purrline", "warnings.seen"), "wb") as f:
+                f.write(b"\xff\xfe")
+            config.log_warnings(["a problem"], environ, 1796016000)
+            with open(os.path.join(folder, "purrline", "warnings.log"), encoding="utf-8") as f:
+                self.assertIn("a problem", f.read())
+
+    def test_a_session_without_warnings_does_not_make_another_session_s_new_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            environ = {"CLAUDE_CONFIG_DIR": folder}
+            for n in range(3):
+                config.log_warnings(["session A's problem"], environ, 1796016000 + 2 * n)
+                config.log_warnings([], environ, 1796016001 + 2 * n)
+            with open(os.path.join(folder, "purrline", "warnings.log"), encoding="utf-8") as f:
+                self.assertEqual(f.read().count("session A's problem"), 1)
+
+
+class ClockTest(unittest.TestCase):
+    def test_a_literal_percent_sign_before_a_dash_stays(self):
+        self.assertEqual(format_time("100%%-d", 0), "100%-d")
 
 
 class FileTest(unittest.TestCase):

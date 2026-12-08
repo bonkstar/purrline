@@ -27,7 +27,7 @@ An animated text cat and your usage meters, in Claude Code's status line. Every 
 - **Plain mode**: no colour when `NO_COLOR` is set, plain ASCII when the locale isn't UTF-8.
 - **It never breaks your prompt**: if anything goes wrong, the line shows only the percentages, and says why in a log.
 
-It needs Python 3 (nothing else to install). Linux and macOS are tested; Windows may work.
+It needs Python 3 (nothing else to install). Linux and macOS are tested; Windows may work. On macOS, `python3` must be a real Python (from Apple's Command Line Tools, `xcode-select --install`, or from Homebrew or python.org): the stand-in a fresh Mac has only offers to install them.
 
 ## Install
 
@@ -246,6 +246,7 @@ All in `~/.claude/purrline/` (inside `CLAUDE_CONFIG_DIR` when it is set):
 |---|---|
 | `config.json` | your Config |
 | `warnings.log` | what was wrong with the Config, or what broke (kept small) |
+| `warnings.seen` | a fingerprint of the last warnings logged, so each goes in the log once |
 | `statusline` | the Launcher, Claude Code's status line command |
 | `sessions/` | what the hooks saw in each session, for the Reactions |
 | `statusline-before-purrline.json` | your status line from before setup |

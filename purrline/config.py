@@ -103,30 +103,33 @@ def load(environ, forced_preset=None):
 
 
 def log_warnings(warnings, environ, now):
-    """Add the warnings to the warnings log in purrline's folder, once: only when they differ from last time.
+    """Add the warnings to the warnings log in purrline's folder, once: only when they differ from the last ones logged.
 
-    The Status line reruns every second, so the last warnings are remembered (a fingerprint in
-    warnings.seen) and the log grows only when the Config changes. Never raises: the line must still draw.
+    The Status line reruns every second, in every open session, so the last warnings logged are remembered (a
+    fingerprint in warnings.seen) and the log grows only when they change. A run without warnings leaves it be:
+    a session with none mustn't make another session's warnings new again every second.
+    Never raises, whatever is in warnings.seen: the line must still draw.
     """
-    where = folder(environ)
-    seen_path = os.path.join(where, "warnings.seen")
-    fingerprint = hashlib.sha256("\n".join(warnings).encode("utf-8")).hexdigest() if warnings else ""
-    try:
-        with open(seen_path, encoding="utf-8") as f:
-            seen = f.read()
-    except OSError:
-        seen = ""
-    if seen == fingerprint:
+    if not warnings:
         return
-    # Every line after the time indented, a warning's own next lines (a traceback's) further.
-    lines = "".join("  %s\n" % warning.replace("\n", "\n    ") for warning in warnings)
-    entry = format_time("%Y-%m-%d %H:%M:%S", now) + "\n" + lines
     try:
+        where = folder(environ)
+        seen_path = os.path.join(where, "warnings.seen")
+        fingerprint = hashlib.sha256("\n".join(warnings).encode("utf-8")).hexdigest().encode("ascii")
+        try:
+            with open(seen_path, "rb") as f:
+                seen = f.read()
+        except OSError:
+            seen = b""
+        if seen == fingerprint:
+            return
+        # Every line after the time indented, a warning's own next lines (a traceback's) further.
+        lines = "".join("  %s\n" % warning.replace("\n", "\n    ") for warning in warnings)
+        entry = format_time("%Y-%m-%d %H:%M:%S", now) + "\n" + lines
         os.makedirs(where, exist_ok=True)
-        if warnings:
-            _append_capped(os.path.join(where, "warnings.log"), entry.encode("utf-8"))
-        write_whole(seen_path, fingerprint.encode("utf-8"))
-    except OSError:
+        _append_capped(os.path.join(where, "warnings.log"), entry.encode("utf-8"))
+        write_whole(seen_path, fingerprint)
+    except Exception:
         pass
 
 

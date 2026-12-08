@@ -53,7 +53,7 @@ def _write_json(path, value):
     except FileNotFoundError:
         mode = None
     # Whole at once: Claude Code never reads it half written.
-    write_whole(path, (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), mode)
+    write_whole(path, (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), mode, durable=True)
 
 
 def _describe(entry):
@@ -68,18 +68,18 @@ def _is_ours(entry, environ):
 def setup(environ, yes):
     path, backup_path = _settings_path(environ), _backup_path(environ)
     settings = _read_json(path)
+    current = settings.get("statusLine")
+    already_ours = _is_ours(current, environ)
     purrline_entry = {"type": "command", "command": launcher.command(environ), "refreshInterval": 1}
-    if settings.get("statusLine") == purrline_entry:
+    if already_ours:
+        purrline_entry = dict(current, **purrline_entry)  # Keys added to it by hand (padding, say) stay.
+    if current == purrline_entry:
         launcher.refresh(environ)
         return "purrline is already your status line. Nothing to do."
-    already_ours = _is_ours(settings.get("statusLine"), environ)
     replaces_other = "statusLine" in settings and not already_ours
     if not yes:
-        before = ("save your status line now (%s) in %s, so %s can put it back" % (
-            _describe(settings["statusLine"]), backup_path, REMOVE_COMMAND) if replaces_other
-            else "note that you have no status line now (%s would leave none)" % REMOVE_COMMAND)
-        return "Setup would:\n- %s\n- make purrline your status line in %s, refreshed every second\nNothing has changed yet." % (
-            before, path)
+        return "Setup would:\n%s\nNothing has changed yet." % "\n".join(
+            "- " + step for step in _setup_steps(environ, settings, already_ours, replaces_other))
     # The status line there is now is saved, or that there is none. Only purrline's own, from an earlier
     # setup, isn't: the one saved then stays.
     if not already_ours or not os.path.exists(backup_path):
@@ -87,8 +87,26 @@ def setup(environ, yes):
     launcher.refresh(environ)
     settings["statusLine"] = purrline_entry
     _write_json(path, settings)
-    return ("Done: purrline is your status line, set in %s.\n%s puts back the one you had before.\n"
+    return ("Done: purrline is your status line, set in %s.\n%s puts back what you had before.\n"
             "If it doesn't show within a few seconds, restart Claude Code." % (path, REMOVE_COMMAND))
+
+
+def _setup_steps(environ, settings, already_ours, replaces_other):
+    """What setup would do, in words, step by step."""
+    path, backup_path = _settings_path(environ), _backup_path(environ)
+    if replaces_other:
+        return ["save your status line now (%s) in %s, so %s can put it back" % (
+            _describe(settings["statusLine"]), backup_path, REMOVE_COMMAND),
+            "make purrline your status line in %s, refreshed every second" % path]
+    if not already_ours:
+        return ["note that you have no status line now (%s would leave none)" % REMOVE_COMMAND,
+                "make purrline your status line in %s, refreshed every second" % path]
+    # purrline's own entry, changed since setup: the line saved then is what remove would put back.
+    backup = _read_json(backup_path)
+    saved = ("keep the status line you had before purrline (%s), saved in %s, so %s can put it back" % (
+        _describe(backup["statusLine"]), backup_path, REMOVE_COMMAND) if "statusLine" in backup
+        else "note that you had no status line before purrline (%s would leave none)" % REMOVE_COMMAND)
+    return ["set purrline's status line in %s back to refreshing every second (other keys in it stay)" % path, saved]
 
 
 def remove(environ, yes):

@@ -105,6 +105,40 @@ class SetupTest(unittest.TestCase):
         self.purrline("remove", "--yes")
         self.assertEqual(self.settings(), {"statusLine": OLD})
 
+    def test_setup_over_its_own_changed_entry_names_the_saved_line_and_keeps_added_keys(self):
+        self.write_settings({"statusLine": OLD})
+        self.purrline("setup", "--yes")
+        settings = self.settings()
+        settings["statusLine"].update(refreshInterval=5, padding=0)
+        self.write_settings(settings)
+        said = self.purrline("setup")
+        self.assertIn("~/old.sh", said)
+        self.assertNotIn("no status line", said)
+        self.purrline("setup", "--yes")
+        status_line = self.settings()["statusLine"]
+        self.assertEqual((status_line["refreshInterval"], status_line["padding"]), (1, 0))
+        self.purrline("remove", "--yes")
+        self.assertEqual(self.settings(), {"statusLine": OLD})
+
+    def test_a_new_settings_file_only_its_owner_can_read(self):
+        self.purrline("setup", "--yes")
+        self.assertEqual(stat.S_IMODE(os.stat(self.settings_path).st_mode) & 0o077, 0)
+
+    def test_a_failed_write_leaves_no_copy_behind(self):
+        from purrline.files import write_whole
+
+        target = os.path.join(self.config_dir, "a-folder")
+        os.mkdir(target)
+        with self.assertRaises(OSError):
+            write_whole(target, b"x")
+        self.assertEqual(os.listdir(self.config_dir), ["a-folder"])
+
+    def test_a_config_dir_with_a_tilde_or_a_relative_path_becomes_a_full_path(self):
+        from purrline.paths import claude_folder
+
+        self.assertEqual(claude_folder({"CLAUDE_CONFIG_DIR": "~/cc", "HOME": "/h"}), "/h/cc")
+        self.assertEqual(claude_folder({"CLAUDE_CONFIG_DIR": "cc", "HOME": "/h"}), os.path.join(os.getcwd(), "cc"))
+
     def test_a_status_line_deleted_by_hand_is_not_brought_back(self):
         self.write_settings({"statusLine": OLD})
         self.purrline("setup", "--yes")
