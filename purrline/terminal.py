@@ -22,6 +22,11 @@ def width(fallback):
     return columns if columns > 0 else fallback
 
 
+def truecolor():
+    """Whether the terminal says it shows 24-bit colour."""
+    return os.environ.get("COLORTERM") in ("truecolor", "24bit")
+
+
 def visible_width(text):
     """Columns the text takes: colour codes take none, wide characters (emoji, CJK) take two."""
     total = 0

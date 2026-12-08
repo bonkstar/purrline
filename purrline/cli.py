@@ -1,12 +1,15 @@
 """Command line: render the Status line from the JSON Claude Code sends on stdin, or preview it."""
 import argparse
 import json
+import math
+import os
 import sys
 
 from purrline.clock import now
+from purrline.color import Painter
 from purrline.render import idle_loop_clocks, render
-from purrline.terminal import width
-from purrline.theme import load_default_theme
+from purrline.terminal import truecolor, width
+from purrline.theme import load_theme, read_json
 
 # Made-up numbers for preview; it never shows real usage.
 SAMPLE_USED = {"five_hour": 42, "seven_day": 18}
@@ -14,8 +17,22 @@ SAMPLE_RESETS_IN = {"five_hour": 2 * 3600 + 15 * 60, "seven_day": 3 * 86400 + 4 
 SAMPLE_TOKENS = 87300
 
 
-def _amount(text):
-    return None if text == "off" else float(text)
+def amount(text):
+    if text == "off":
+        return None
+    try:
+        number = float(text)
+    except ValueError:
+        number = math.nan
+    if not math.isfinite(number):
+        raise argparse.ArgumentTypeError("%r is not a number (give a number, or off to leave it out)" % text)
+    return number
+
+
+def columns(text):
+    if not (text.isdigit() and int(text) > 0):
+        raise argparse.ArgumentTypeError("%r is not a whole number above 0" % text)
+    return int(text)
 
 
 def _parse_preview(argv):
@@ -23,14 +40,21 @@ def _parse_preview(argv):
         prog="purrline preview",
         description="Draw the status line with made-up numbers. Give 'off' to leave a Segment out.",
     )
-    parser.add_argument("--five", type=_amount, default=SAMPLE_USED["five_hour"], metavar="PCT",
+    parser.add_argument("--five", type=amount, default=SAMPLE_USED["five_hour"], metavar="PCT",
                         help="5-hour usage, 0-100")
-    parser.add_argument("--week", type=_amount, default=SAMPLE_USED["seven_day"], metavar="PCT",
+    parser.add_argument("--week", type=amount, default=SAMPLE_USED["seven_day"], metavar="PCT",
                         help="7-day usage, 0-100")
-    parser.add_argument("--tokens", type=_amount, default=SAMPLE_TOKENS, metavar="N", help="tokens in context")
-    parser.add_argument("--columns", type=int, metavar="N", help="terminal width (default: this terminal's)")
+    parser.add_argument("--tokens", type=amount, default=SAMPLE_TOKENS, metavar="N", help="tokens in context")
+    parser.add_argument("--columns", type=columns, metavar="N", help="terminal width (default: this terminal's)")
     parser.add_argument("--frames", action="store_true", help="one line per Frame of the Idle loop")
-    return parser.parse_args(argv)
+    parser.add_argument("--config", metavar="FILE", help="draw with this Config instead of your own")
+    args = parser.parse_args(argv)
+    if args.config is not None:
+        try:
+            args.config = read_json(args.config)
+        except (OSError, ValueError) as problem:
+            parser.error("can't read the Config %s (%s)" % (args.config, problem))
+    return args
 
 
 def _sample(args, current):
@@ -44,21 +68,29 @@ def _sample(args, current):
     return {"rate_limits": limits, "context_window": context}
 
 
-def _draw(data, current, columns=None, every_frame=False):
-    theme = load_default_theme()
+def _own_config():
+    """The Config named by PURRLINE_CONFIG, or None (step 3 adds the usual place and validation)."""
+    path = os.environ.get("PURRLINE_CONFIG")
+    return read_json(path) if path else None
+
+
+def _draw(data, current, config, columns=None, every_frame=False):
+    theme = load_theme(config)
     columns = columns or width(theme["layout"]["fallback_width"])
     clocks = idle_loop_clocks(theme["mascot"], current) if every_frame else [current]
-    return [render(data, theme, clock, columns) for clock in clocks]
+    ink = Painter(truecolor())
+    return [render(data, theme, clock, columns, ink) for clock in clocks]
 
 
 def preview(argv):
     args = _parse_preview(argv)
     current = now()
-    return _draw(_sample(args, current), current, args.columns, args.frames)
+    config = _own_config() if args.config is None else args.config
+    return _draw(_sample(args, current), current, config, args.columns, args.frames)
 
 
 def status_line():
-    return _draw(json.loads(sys.stdin.buffer.read() or b"{}"), now())
+    return _draw(json.loads(sys.stdin.buffer.read() or b"{}"), now(), _own_config())
 
 
 def main(argv):
